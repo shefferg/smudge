@@ -30,7 +30,7 @@ async function run(store, mode, fn) {
 export const store = {
   async pages() {
     const [all, order] = await Promise.all([run('pages', 'readonly', (s) => s.getAll()), this.meta('order')]);
-    const byId = new Map(all.map((p) => [p.id, p]));
+    const byId = new Map(all.filter((p) => p.id !== 'cover').map((p) => [p.id, p])); // the cover is kept apart from the pages
     const out = [];
     for (const id of order || []) if (byId.has(id)) { out.push(byId.get(id)); byId.delete(id); }
     return out.concat([...byId.values()].sort((a, b) => a.created - b.created));
@@ -47,7 +47,7 @@ export const store = {
     await run('pages', 'readwrite', (s) => s.delete(id));
     const order = ((await this.meta('order')) || []).filter((x) => x !== id);
     await this.setMeta('order', order);
-    for (let i = 0; i < 5; i++) await run('blobs', 'readwrite', (s) => s.delete(`${id}:L${i}`));
+    await run('blobs', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`))); // every layer of the page
   },
   blob: (key) => run('blobs', 'readonly', (s) => s.get(key)),
   putBlob: (key, blob) => run('blobs', 'readwrite', (s) => s.put(blob, key)),

@@ -26,7 +26,11 @@ export const PAPER_BG = { plain: '#FFFDF9', dots: '#FFFDF9', kraft: '#C9A77A', b
 // ---------- page paper ----------
 export function pagePaper(kind = 'plain') {
   const c = mk(), x = c.getContext('2d');
-  x.fillStyle = PAPER_BG[kind] || PAPER_BG.plain; x.fillRect(0, 0, W, H);
+  x.fillStyle = kind[0] === '#' ? kind : PAPER_BG[kind] || PAPER_BG.plain; x.fillRect(0, 0, W, H);
+  if (kind[0] === '#') { // a cloth cover
+    for (let xx = 0; xx < W; xx += 5) { x.fillStyle = `rgba(255,255,255,${rnd(0.02, 0.07)})`; x.fillRect(xx, 0, 1.5, H); }
+    for (let yy = 0; yy < H; yy += 5) { x.fillStyle = `rgba(0,0,0,${rnd(0.03, 0.09)})`; x.fillRect(0, yy, W, 1.5); }
+  }
   if (kind === 'dots') {
     x.fillStyle = '#C9C0B2';
     for (let yy = 25; yy < H; yy += 50) for (let xx = 25; xx < W; xx += 50) { x.beginPath(); x.arc(xx, yy, 2.2, 0, 7); x.fill(); }

@@ -230,12 +230,25 @@ export function strokeOn(c, id, color, pts, tw) {
   if (tool.finish === 'wash') washInto(c, buf, e.color, { x0: 0, y0: 0, x1: w, y1: h }); else { c.globalAlpha = tool.alpha ?? 1; c.drawImage(buf, 0, 0); c.globalAlpha = 1; }
 }
 export { eraseSeg, paperPattern };
+// A small yes/no map of where the given canvases have something on them.
+export function maskOf(canvases) {
+  const w = W / 8, h = H / 8, cv = mk(w, h), c = cv.getContext('2d', { willReadFrequently: true });
+  if (!canvases.length) return null;
+  for (const l of canvases) c.drawImage(l, 0, 0, w, h);
+  const d = c.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h); let any = false;
+  for (let i = 0; i < a.length; i++) if (d[i * 4 + 3] > 70) { a[i] = 1; any = true; }
+  return any ? { w, h, a } : null;
+}
 
 export class Engine {
-  constructor(view, { paper = 'plain' } = {}) {
+  // `layers` is the stack from the bottom up: [{ id, kind }]. With a `top` canvas the page is drawn in two parts,
+  // so the journal's own writing (HTML) can sit between them: layers below `split` go under it, the rest over it.
+  constructor(view, { paper = 'plain', top = null, layers = null, split = 2 } = {}) {
     this.view = view; view.width = W; view.height = H; this.vx = view.getContext('2d');
-    this.layers = Array.from({ length: 5 }, () => mk());
-    this.vis = [true, true, true, true, true];
+    this.top = top; if (top) { top.width = W; top.height = H; this.tx = top.getContext('2d'); }
+    const defs = layers && layers.length ? layers : [0, 1, 2, 3, 4].map((k) => ({ id: 'L' + k, kind: k }));
+    this.layers = defs.map(() => mk()); this.ids = defs.map((d) => d.id); this.kinds = defs.map((d) => d.kind); this.vis = defs.map(() => true);
+    this.split = top ? Math.min(split, defs.length) : 0;
     this.buf = mk(); this.bx = this.buf.getContext('2d');
     this.paper = pagePaper(paper);
     this.active = 0; this.toolId = 'roller'; this.color = '#35B8B0';
@@ -244,10 +257,11 @@ export class Engine {
     this.paperId = 'kraft'; this.stampId = 'sprig'; this.piece = null; this.stroke = null; this.lasso = null; this.strip = null;
     this.onchange = () => {}; this.onpiece = () => {};
     this._raf = 0;
-    view.addEventListener('pointerdown', (e) => this._down(e));
-    view.addEventListener('pointermove', (e) => this._move(e));
-    view.addEventListener('pointerup', (e) => this._up(e));
-    view.addEventListener('pointercancel', (e) => this._up(e));
+    const input = this.input = top || view;
+    input.addEventListener('pointerdown', (e) => this._down(e));
+    input.addEventListener('pointermove', (e) => this._move(e));
+    input.addEventListener('pointerup', (e) => this._up(e));
+    input.addEventListener('pointercancel', (e) => this._up(e));
     this.render();
   }
   get tool() { return TOOLS[this.toolId]; }
@@ -259,12 +273,34 @@ export class Engine {
   toggleVis(i) { this.vis[i] = !this.vis[i]; this.render(); }
   setStencil(id) { this.stencil = id ? getStencil(id) : null; this.render(); }
   setTape(on) { this.tape = on; this.render(); }
-  get stencilOn() { return this.stencil && this.active === 1; }
+  get stencilOn() { return this.stencil && this.kinds[this.active] === 1; }
+  // ---- the stack ----
+  get stackDefs() { return this.ids.map((id, i) => ({ id, kind: this.kinds[i] })); }
+  swapLayers(i, j) {
+    for (const a of [this.layers, this.ids, this.kinds, this.vis]) [a[i], a[j]] = [a[j], a[i]];
+    if (this.active === i) this.active = j; else if (this.active === j) this.active = i;
+    this.render();
+  }
+  addLayer(kind) {
+    let n = 5; while (this.ids.includes('L' + n)) n++;
+    this.layers.push(mk()); this.ids.push('L' + n); this.kinds.push(kind); this.vis.push(true);
+    this.render(); return this.layers.length - 1;
+  }
+  removeLayer(i) {
+    const L = this.layers[i], id = this.ids[i];
+    for (const a of [this.layers, this.ids, this.kinds, this.vis]) a.splice(i, 1);
+    this.undoStack = this.undoStack.filter((s) => s.L !== L); this.redoStack = this.redoStack.filter((s) => s.L !== L); this.dirty.delete(id);
+    if (i < this.split) this.split--;
+    if (this.active > i || this.active >= this.layers.length) this.active = Math.max(0, this.active - 1);
+    this.render(); return id;
+  }
+  // What is glued on the page (paper, tape, stickers, words), at an eighth of the size: the journal's writing keeps clear of it.
+  gluedMask() { return maskOf(this.layers.filter((l, i) => this.vis[i] && (this.kinds[i] === 2 || this.kinds[i] === 4))); }
 
   // ---- pointer ----
-  _pt(e) { const r = this.view.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
+  _pt(e) { const r = this.input.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
   _down(e) {
-    if (this._pid != null) return; this._pid = e.pointerId; this.view.setPointerCapture(e.pointerId); e.preventDefault();
+    if (this._pid != null) return; this._pid = e.pointerId; this.input.setPointerCapture(e.pointerId); e.preventDefault();
     const p = this._pt(e), t = this.tool;
     if (this.piece) { this._drag = { dx: p.x - this.piece.x, dy: p.y - this.piece.y }; return; }
     if (t.kind === 'brush') {
@@ -387,33 +423,37 @@ export class Engine {
   // ---- history ----
   _snapshot(i) {
     const cv = mk(); cv.getContext('2d').drawImage(this.layers[i], 0, 0);
-    this.undoStack.push({ i, cv }); if (this.undoStack.length > 14) this.undoStack.shift();
+    this.undoStack.push({ L: this.layers[i], cv }); if (this.undoStack.length > 14) this.undoStack.shift();
     this.redoStack.length = 0;
   }
   _swap(from, to) {
     const s = from.pop(); if (!s) return false;
-    const now = mk(); now.getContext('2d').drawImage(this.layers[s.i], 0, 0); to.push({ i: s.i, cv: now });
-    const c = this.layers[s.i].getContext('2d'); c.clearRect(0, 0, W, H); c.drawImage(s.cv, 0, 0);
-    this._changed(s.i); this.render(); return true;
+    const i = this.layers.indexOf(s.L); if (i < 0) return false;
+    const now = mk(); now.getContext('2d').drawImage(s.L, 0, 0); to.push({ L: s.L, cv: now });
+    const c = s.L.getContext('2d'); c.clearRect(0, 0, W, H); c.drawImage(s.cv, 0, 0);
+    this._changed(i); this.render(); return true;
   }
   undo() { return this._swap(this.undoStack, this.redoStack); }
   redo() { return this._swap(this.redoStack, this.undoStack); }
   clearLayer(i = this.active) { this._snapshot(i); this.layers[i].getContext('2d').clearRect(0, 0, W, H); this._changed(i); this.render(); }
-  _changed(i) { this.dirty.add(i); this.onchange(); }
+  _changed(i) { this.dirty.add(this.ids[i]); this.onchange(); }
 
   // ---- drawing the screen ----
   render() { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this._draw(); }); }
-  _compose(c, withLive) {
-    c.drawImage(this.paper, 0, 0);
-    for (let i = 0; i < 5; i++) {
+  _stack(c, withLive, a, b) {
+    for (let i = a; i < b; i++) {
       if (!this.vis[i]) continue;
       c.drawImage(this.layers[i], 0, 0);
       if (withLive && i === this.active && this.stroke && !this.stroke.erase) { c.globalAlpha = this.tool.alpha ?? 1; c.drawImage(this.buf, 0, 0); c.globalAlpha = 1; }
     }
   }
+  _compose(c, withLive) { c.drawImage(this.paper, 0, 0); this._stack(c, withLive, 0, this.layers.length); }
   _draw() {
-    const c = this.vx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
-    this._compose(c, true); grainOver(c);
+    let c = this.vx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+    if (this.top) {
+      c.drawImage(this.paper, 0, 0); this._stack(c, true, 0, this.split); grainOver(c);
+      c = this.tx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); this._stack(c, true, this.split, this.layers.length);
+    } else { this._compose(c, true); grainOver(c); }
     if (this.stencilOn) c.drawImage(this.stencil.sheet, 0, 0);
     if (this.tape) {
       c.fillStyle = 'rgba(240,228,196,.9)'; c.fillRect(0, 0, W, TAPE); c.fillRect(0, H - TAPE, W, TAPE); c.fillRect(0, 0, TAPE, H); c.fillRect(W - TAPE, 0, TAPE, H);
@@ -431,21 +471,21 @@ export class Engine {
   flat(scale = 1) { const cv = mk(Math.round(W * scale), Math.round(H * scale)), c = cv.getContext('2d'); c.scale(scale, scale); this._compose(c, false); grainOver(c, scale); return cv; }
   artOnly(scale = 1) { // layers without the paper, for showing under a planner page
     const cv = mk(Math.round(W * scale), Math.round(H * scale)), c = cv.getContext('2d'); c.scale(scale, scale);
-    for (let i = 0; i < 5; i++) if (this.vis[i]) c.drawImage(this.layers[i], 0, 0); return cv;
+    this._stack(c, false, 0, this.layers.length); return cv;
   }
   get empty() { return this.dirty.size === 0 && !this._loaded; }
 
   // ---- saving ----
   async load(getBlob) {
-    for (let i = 0; i < 5; i++) {
-      const blob = await getBlob(i); if (!blob) continue;
+    for (let i = 0; i < this.layers.length; i++) {
+      const blob = await getBlob(this.ids[i]); if (!blob) continue;
       const bmp = await createImageBitmap(blob); this.layers[i].getContext('2d').drawImage(bmp, 0, 0); this._loaded = true;
     }
     this.render();
   }
   async save(putBlob) {
     const list = [...this.dirty]; this.dirty.clear();
-    for (const i of list) { const blob = await new Promise((res) => this.layers[i].toBlob(res, 'image/png')); await putBlob(i, blob); }
+    for (const id of list) { const i = this.ids.indexOf(id); if (i < 0) continue; const blob = await new Promise((res) => this.layers[i].toBlob(res, 'image/png')); await putBlob(id, blob); }
     return list.length;
   }
 }

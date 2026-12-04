@@ -38,10 +38,10 @@ export function plannerTitle(page) {
   return d.title;
 }
 
-export async function renderPlanner(root, page, { readonly = false, onchange = () => {} } = {}) {
+export async function renderPlanner(root, page, { readonly = false, onchange = () => {}, onrender = () => {} } = {}) {
   const key = await getKey(), d = page.data;
   const glyphOf = (it) => { const k = key.find((x) => x.id === it.k) || key[0]; return k.task ? ['•', '✓', '←'][it.s || 0] : k.g; };
-  const redraw = () => renderPlanner(root, page, { readonly, onchange });
+  const redraw = () => renderPlanner(root, page, { readonly, onchange, onrender });
   const changed = () => { onchange(); redraw(); };
 
   const itemRow = (list, it) => h('div', { class: 'pl-item' + (it.s ? ' done' : '') },
@@ -103,4 +103,37 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   }
   root.replaceChildren(...body.filter(Boolean));
   root.classList.add('planner'); root.classList.toggle('readonly', readonly);
+  onrender();
+}
+
+// The journal's writing makes room for whatever is glued on the page: each line moves aside,
+// or further down, the way a hand writes around a sticker. `frame` is the page element, `mask`
+// comes from the engine (null when nothing is glued).
+export function avoidGlued(root, frame, mask) {
+  const items = root.querySelectorAll('.pl-item');
+  for (const el of items) { el.style.marginLeft = ''; el.style.marginRight = ''; el.style.marginTop = ''; }
+  if (!mask || !items.length) return;
+  const f = frame.getBoundingClientRect(), k = mask.w / f.width;
+  for (const el of items) {
+    const box = el.parentElement.getBoundingClientRect(), x0 = Math.max(0, Math.floor((box.left - f.left) * k)), x1 = Math.min(mask.w, Math.ceil((box.right - f.left) * k));
+    let down = 0;
+    for (let turn = 0; turn < 14; turn++) {
+      const r = el.getBoundingClientRect(), y0 = Math.max(0, Math.floor((r.top - f.top) * k)), y1 = Math.min(mask.h, Math.ceil((r.bottom - f.top) * k));
+      let best = [x0, x0], start = -1, hit = false;
+      for (let x = x0; x <= x1; x++) {
+        let taken = x === x1; if (!taken) for (let y = y0; y < y1; y++) if (mask.a[y * mask.w + x]) { taken = true; hit = true; break; }
+        if (!taken && start < 0) start = x;
+        if (taken && start >= 0) { if (x - start >= best[1] - best[0]) best = [start, x]; start = -1; } // on a tie, the later run: the side nearer the start of a Hebrew line
+      }
+      if (!hit) break;
+      if ((best[1] - best[0]) / k >= Math.max(box.width * 0.4, 70)) {
+        const left = best[0] > x0 ? (best[0] - x0) / k + 4 : 0, right = best[1] < x1 ? (x1 - best[1]) / k + 4 : 0;
+        if (Math.abs(left - (parseFloat(el.style.marginLeft) || 0)) < 1 && Math.abs(right - (parseFloat(el.style.marginRight) || 0)) < 1) break;
+        el.style.marginLeft = left + 'px'; el.style.marginRight = right + 'px';
+      } else { // no room beside it: go below
+        down += Math.max(8, r.height * 0.5); el.style.marginLeft = ''; el.style.marginRight = ''; el.style.marginTop = down + 'px';
+        if (r.top + down > f.top + mask.h / k) break;
+      }
+    }
+  }
 }

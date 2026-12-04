@@ -1,15 +1,16 @@
-// The creation page: layer chips on top, the page in the middle, a small tray of
-// tools for the current layer at the bottom.
+// The creation page: the layers are tabs on top of the page, and a tray holds the
+// tools that belong to the layer in hand.
 import { h, svg, sheet, closeSheet, ask, toast, confirmSheet } from './ui.js';
 import { store } from './store.js';
 import { Engine, TOOLS } from './engine.js';
 import { toolPicture, panPicture } from './toolart.js';
 import { PALETTES, INK, STENCILS, stencilThumb, STAMPS, stampThumb, getPapers, TEXT_STYLES, W, H } from './assets.js';
-import { renderPlanner, plannerTitle } from './planner.js';
+import { renderPlanner, plannerTitle, avoidGlued } from './planner.js';
 
-const LAYERS = [
+// The kinds of layer. A page starts with one of each, in this order from the bottom up.
+export const KINDS = [
   { name: 'רקע', sub: 'מורחים צבע על העמוד', tools: ['roller', 'flat', 'water', 'sponge', 'splatter', 'gesso', 'wipe'] },
-  { name: 'טקסטורה', sub: 'שבלונות וחותמות מעל הצבע', tools: ['sponge', 'roller', 'stamp', 'wipe'] },
+  { name: 'טקסטורה', sub: 'שבלונות וחותמות מעל מה שמתחת', tools: ['sponge', 'roller', 'stamp', 'wipe'] },
   { name: 'קולאז׳', sub: 'קורעים, גוזרים ומדביקים נייר', tools: ['torn', 'cut', 'punch', 'washi', 'photo', 'wipe'] },
   { name: 'סימנים', sub: 'קווים ופרטים בעט', tools: ['liner', 'bold', 'marker', 'brushpen', 'pencil', 'pastel', 'wipe'] },
   { name: 'מילים', sub: 'מילה או משפט, בכתב שבוחרים', tools: ['text:hand', 'text:stamp', 'text:cut', 'text:sticker', 'text:type', 'wipe'] },
@@ -18,31 +19,40 @@ const HINTS = {
   torn: 'מציירים צורה באצבע, והנייר נקרע לפיה', cut: 'מציירים צורה באצבע, והמספריים גוזרים אותה', punch: 'נגיעה מניחה עיגול. מזיזים ומדביקים',
   washi: 'גוררים מקצה לקצה כדי להדביק פס', stamp: 'נגיעה מטביעה. כל הטבעה יוצאת קצת אחרת', photo: 'בוחרים תמונה או ציור משלך',
 };
+const MAX_LAYERS = 8;
 
 export async function openStudio(root, page, { onExit }) {
   let palette = (await store.meta('palette')) || 0;
+  const planner = page.kind !== 'art', cover = page.id === 'cover';
   const canvas = h('canvas', { class: 'page-canvas', 'aria-label': 'העמוד' });
-  const ghost = h('div', { class: 'ghost' });
+  const top = planner ? h('canvas', { class: 'page-canvas over', 'aria-label': 'העמוד' }) : null;
+  const ghost = h('div', { class: 'ghost shown' });
   const layerRow = h('div', { class: 'layers', role: 'tablist', 'aria-label': 'שכבות' });
-  const wrap = h('div', { class: 'page-wrap book-page' }, layerRow, canvas, ghost);
+  const wrap = h('div', { class: 'page-wrap book-page' + (cover ? ' cover-page' : '') }, layerRow, canvas, planner ? ghost : null, top);
   const stage = h('div', { class: 'stage' }, wrap);
-  const eng = new Engine(canvas, { paper: page.paper || 'plain' });
-  await eng.load((i) => store.blob(`${page.id}:L${i}`));
-  if (page.kind !== 'art') await renderPlanner(ghost, page, { readonly: true });
+  const eng = new Engine(canvas, { paper: page.paper || 'plain', top, layers: page.stack && page.stack.layers, split: page.stack ? page.stack.split : 2 });
+  await eng.load((id) => store.blob(`${page.id}:${id}`));
+  if (planner) await renderPlanner(ghost, page, { readonly: true });
 
-  const lastTool = LAYERS.map((l) => l.tools[0]);
+  const kindOf = () => KINDS[eng.kinds[eng.active]];
+  const lastTool = new Map(); // layer id -> the tool last used on it
+  const toolOf = (i) => lastTool.get(eng.ids[i]) || KINDS[eng.kinds[i]].tools[0];
   let textStyle = 'hand';
-  eng.setLayer(page.kind === 'art' ? 0 : 3); eng.setTool(lastTool[eng.active]);
+  eng.setLayer(Math.max(0, eng.kinds.indexOf(planner ? 3 : 0))); eng.setTool(toolOf(eng.active));
   eng.color = PALETTES[palette].colors[0];
 
   // ---- saving ----
   let timer, saving = Promise.resolve();
   const save = () => (saving = saving.then(async () => {
-    const n = await eng.save((i, blob) => store.putBlob(`${page.id}:L${i}`, blob));
-    if (n) { page.thumb = eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
+    const n = await eng.save((id, blob) => store.putBlob(`${page.id}:${id}`, blob));
+    if (n) { page.thumb = cover ? eng.artOnly(0.5).toDataURL('image/png') : eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
   }));
-  eng.onchange = () => { clearTimeout(timer); timer = setTimeout(save, 700); paintBar(); };
+  // The journal's writing moves out of the way of whatever is glued on the page.
+  let roomTimer;
+  const makeRoom = () => { if (planner) avoidGlued(ghost, wrap, eng.gluedMask()); };
+  eng.onchange = () => { clearTimeout(timer); timer = setTimeout(save, 700); paintBar(); clearTimeout(roomTimer); roomTimer = setTimeout(makeRoom, 120); };
   eng.onpiece = () => paintTray();
+  const saveStack = () => { page.stack = { layers: eng.stackDefs, split: eng.split }; makeRoom(); return store.putPage(page); };
 
   // ---- top bar ----
   const undoBtn = h('button', { class: 'bar-btn', onclick: () => eng.undo() }, svg('M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3', 20), 'ביטול');
@@ -51,25 +61,72 @@ export async function openStudio(root, page, { onExit }) {
   const exit = async () => { clearTimeout(timer); if (eng.piece) eng.glue(); await save(); onExit(); };
   const bar = h('header', { class: 'bar' },
     h('button', { class: 'bar-back', onclick: exit }, svg('M9 5l7 7-7 7', 18), 'המחברת'),
-    h('span', { class: 'bar-title' }, page.kind === 'art' ? (page.title || 'עמוד יצירה') : plannerTitle(page)),
+    h('span', { class: 'bar-title' }, cover ? 'הכריכה' : planner ? plannerTitle(page) : (page.title || 'עמוד יצירה')),
     h('div', { class: 'bar-actions' }, undoBtn, redoBtn,
       h('button', { class: 'bar-btn', onclick: helpers }, svg('M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0M16 5v4M10 10v4M18 15v4', 20), 'עוזרים')));
 
-  // ---- layers ----
-  function goLayer(i) { if (i === eng.active) return; if (eng.piece) eng.glue(); eng.setLayer(i); setTool(lastTool[i], true); paintLayers(); paintTray(); }
-  const paintLayers = () => layerRow.replaceChildren(...LAYERS.map((l, i) => h('button', {
-    class: 'layer' + (i === eng.active ? ' on' : '') + (eng.vis[i] ? '' : ' hidden'), role: 'tab', 'aria-selected': String(i === eng.active), title: l.sub, onclick: () => goLayer(i),
-  }, h('span', { class: 'layer-n' }, String(i + 1)), l.name)));
+  // ---- layers: the tabs follow the stack, from the bottom (first) to the top (last) ----
+  function goLayer(i) { if (i === eng.active) return; if (eng.piece) eng.glue(); eng.setLayer(i); setTool(toolOf(i), true); paintLayers(); paintTray(); }
+  function paintLayers() {
+    const tabs = [];
+    eng.ids.forEach((id, i) => {
+      if (planner && i === eng.split) tabs.push(h('button', { class: 'layer text-mark', title: 'כאן נמצא הכתב של היומן. נגיעה פותחת את סדר השכבות', 'aria-label': 'הכתב של היומן, סדר השכבות', onclick: layersSheet }, svg('M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3', 15)));
+      const k = KINDS[eng.kinds[i]];
+      tabs.push(h('button', { class: `layer k${eng.kinds[i]}` + (i === eng.active ? ' on' : '') + (eng.vis[i] ? '' : ' hidden'), role: 'tab', 'aria-selected': String(i === eng.active), title: k.sub, onclick: () => goLayer(i) }, h('span', { class: 'layer-n' }, String(i + 1)), k.name));
+    });
+    if (planner && eng.split === eng.ids.length) tabs.push(h('button', { class: 'layer text-mark', 'aria-label': 'הכתב של היומן, סדר השכבות', onclick: layersSheet }, svg('M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3', 15)));
+    tabs.push(h('button', { class: 'layer order', onclick: layersSheet }, svg('M12 4l8 4-8 4-8-4 8-4zM4 12l8 4 8-4M4 16l8 4 8-4', 16), 'סדר'));
+    layerRow.replaceChildren(...tabs);
+  }
+  // The whole stack, the journal's writing included, with the top first. This is where the order is set.
+  function layersSheet() {
+    const list = h('div', { class: 'stack-list' });
+    const unified = () => { const u = []; for (let i = 0; i <= eng.ids.length; i++) { if (planner && i === eng.split) u.push('text'); if (i < eng.ids.length) u.push(i); } return u; };
+    function move(p, d) {
+      const u = unified(), q = p + d; if (q < 0 || q >= u.length) return;
+      const a = u[p], b = u[q];
+      if (a === 'text') eng.split += d; else if (b === 'text') eng.split -= d; else eng.swapLayers(a, b);
+      eng.render(); saveStack(); paintLayers(); paintTray(); paint();
+    }
+    function paint() {
+      const u = unified(), rows = [];
+      for (let p = u.length - 1; p >= 0; p--) {
+        const e = u[p], arrows = [
+          h('button', { class: 'icon-btn', 'aria-label': 'להעלות', disabled: p === u.length - 1, onclick: () => move(p, 1) }, svg('M6 14l6-6 6 6', 20)),
+          h('button', { class: 'icon-btn', 'aria-label': 'להוריד', disabled: p === 0, onclick: () => move(p, -1) }, svg('M6 10l6 6 6-6', 20))];
+        if (e === 'text') { rows.push(h('div', { class: 'stack-row text' }, h('span', { class: 'stack-name' }, h('b', {}, 'הכתב של היומן'), h('small', {}, 'מה שמעליו מכסה אותו. מה שמתחתיו נשאר רקע')), ...arrows)); continue; }
+        const k = KINDS[eng.kinds[e]], twin = eng.kinds.filter((x) => x === eng.kinds[e]).length > 1;
+        rows.push(h('div', { class: 'stack-row' + (e === eng.active ? ' on' : '') },
+          h('button', { class: 'stack-name', onclick: () => { goLayer(e); paint(); } }, h('i', { class: `stack-dot k${eng.kinds[e]}` }), h('b', {}, k.name), h('small', {}, e === eng.active ? 'עובדים עליה עכשיו' : k.sub)),
+          twin ? h('button', { class: 'icon-btn', 'aria-label': 'למחוק את השכבה', onclick: async () => {
+            if (!(await confirmSheet(`למחוק את שכבת ${k.name}?`, 'כל מה שיש בשכבה הזאת יימחק. אי אפשר לשחזר.', 'למחוק'))) { layersSheet(); return; }
+            const id = eng.removeLayer(e); await store.delBlob(`${page.id}:${id}`); eng.setTool(toolOf(eng.active)); saveStack(); paintLayers(); paintTray(); paintBar(); layersSheet();
+          } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 19)) : null,
+          h('button', { class: 'icon-btn', 'aria-label': eng.vis[e] ? 'להסתיר' : 'להציג', 'aria-pressed': String(!eng.vis[e]), onclick: () => { eng.toggleVis(e); makeRoom(); paintLayers(); paintTray(); paint(); } }, svg(eng.vis[e] ? EYE : EYE_OFF, 20)),
+          ...arrows));
+      }
+      const full = eng.ids.length >= MAX_LAYERS;
+      list.replaceChildren(
+        h('p', { class: 'muted' }, 'מה שלמעלה מכסה את מה שמתחת. החצים מזיזים שכבה למעלה או למטה.'),
+        ...rows,
+        h('h3', {}, 'שכבה חדשה מעל הכול'),
+        h('p', { class: 'muted' }, full ? `אפשר עד ${MAX_LAYERS} שכבות בעמוד.` : 'למשל טקסטורה נוספת, כדי לצבוע או לשים שבלונה מעל מילה שכבר כתובה.'),
+        h('div', { class: 'chips' }, ...KINDS.map((k, kind) => h('button', { class: 'chip', disabled: full, onclick: () => { if (eng.piece) eng.glue(); const i = eng.addLayer(kind); eng.setLayer(i); eng.setTool(toolOf(i)); saveStack(); paintLayers(); paintTray(); closeSheet(); toast(`שכבת ${k.name} חדשה, מעל הכול`); } }, '+ ', k.name))));
+    }
+    paint(); sheet('סדר השכבות', list);
+  }
+  const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z', EYE_OFF = 'M3 3l18 18M10.6 5.2A9.5 9.5 0 0112 5c6 0 10 7 10 7a17 17 0 01-3.2 3.9M6.3 6.3A17 17 0 002 12s4 7 10 7c1.6 0 3-.4 4.3-1';
 
   // ---- tray ----
   const tray = h('div', { class: 'tray' });
   function setTool(id, quiet) {
+    lastTool.set(eng.ids[eng.active], id);
     if (id.startsWith('text:')) {
-      textStyle = id.slice(5); lastTool[eng.active] = id; eng.setTool('text'); paintTray();
+      textStyle = id.slice(5); eng.setTool('text'); paintTray();
       if (!quiet) ask('מה לכתוב?', { placeholder: 'מילה או משפט קצר', ok: 'להניח על העמוד' }).then((t) => { if (t) eng.placeText(t, textStyle); });
       return;
     }
-    lastTool[eng.active] = id; eng.setTool(id); paintTray();
+    eng.setTool(id); paintTray();
     if (id === 'photo' && !quiet) pickPhoto();
   }
   function pickPhoto() {
@@ -97,14 +154,13 @@ export async function openStudio(root, page, { onExit }) {
         h('div', { class: 'piece-row' }, h('button', { class: 'btn', onclick: () => eng.cancelPiece() }, 'ביטול'), h('button', { class: 'btn primary', onclick: () => eng.glue() }, 'להדביק')));
       return;
     }
-    const L = LAYERS[eng.active], cur = lastTool[eng.active], t = eng.tool, rows = [], shown = eng.vis[eng.active];
+    const L = kindOf(), cur = toolOf(eng.active), t = eng.tool, rows = [], shown = eng.vis[eng.active];
     rows.push(h('div', { class: 'tray-head' }, h('b', {}, L.name), h('span', {}, shown ? L.sub : 'השכבה מוסתרת כרגע'),
-      h('button', { class: 'eye', 'aria-pressed': String(!shown), onclick: () => { eng.toggleVis(eng.active); paintLayers(); paintTray(); } },
-        svg(shown ? 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z' : 'M3 3l18 18M10.6 5.2A9.5 9.5 0 0112 5c6 0 10 7 10 7a17 17 0 01-3.2 3.9M6.3 6.3A17 17 0 002 12s4 7 10 7c1.6 0 3-.4 4.3-1', 18), shown ? 'להסתיר' : 'להציג')));
+      h('button', { class: 'eye', 'aria-pressed': String(!shown), onclick: () => { eng.toggleVis(eng.active); makeRoom(); paintLayers(); paintTray(); } }, svg(shown ? EYE : EYE_OFF, 18), shown ? 'להסתיר' : 'להציג')));
     rows.push(h('div', { class: 'tools', role: 'toolbar', 'aria-label': 'כלים' }, ...L.tools.map((id) => h('button', { class: 'tool' + (id === cur ? ' on' : ''), 'aria-pressed': String(id === cur), onclick: () => setTool(id) }, sample(id), h('span', { class: 'tool-name' }, toolName(id))))));
     if (HINTS[eng.toolId]) rows.push(h('span', { class: 'hint' }, HINTS[eng.toolId]));
     // pickers
-    if (eng.active === 1 && t.kind === 'brush') {
+    if (eng.kinds[eng.active] === 1 && t.kind === 'brush') {
       rows.push(sec('דרך שבלונה'), h('div', { class: 'picker', 'aria-label': 'שבלונות' },
         h('button', { class: 'pick text' + (!eng.stencil ? ' on' : ''), onclick: () => { eng.setStencil(null); paintTray(); } }, 'בלי שבלונה'),
         ...STENCILS.map((s) => h('button', { class: 'pick' + (eng.stencil && eng.stencil.id === s.id ? ' on' : ''), 'aria-label': 'שבלונת ' + s.name, title: s.name, onclick: () => { eng.setStencil(s.id); paintTray(); } }, stencilThumb(s.id)))));
@@ -124,8 +180,7 @@ export async function openStudio(root, page, { onExit }) {
             h('input', { type: 'color', value: custom || '#35B8B0', 'aria-label': 'צבע משלי', oninput: (e) => { eng.color = e.target.value; }, onchange: (e) => { custom = e.target.value; pick(custom); } }))),
         h('button', { class: 'palette-btn', onclick: () => { palette = (palette + 1) % PALETTES.length; store.setMeta('palette', palette); eng.color = PALETTES[palette].colors[0]; paintTray(); toast('פלטת ' + PALETTES[palette].name); } }, svg('M7 7h11l-3-3M17 17H6l3 3', 16), 'פלטה אחרת')));
     }
-    const nx = LAYERS[eng.active + 1];
-    if (nx) rows.push(h('button', { class: 'next-layer', onclick: () => goLayer(eng.active + 1) }, `הלאה, לשכבת ${nx.name}`, svg('M15 5l-7 7 7 7', 16)));
+    if (eng.active + 1 < eng.ids.length) rows.push(h('button', { class: 'next-layer', onclick: () => goLayer(eng.active + 1) }, `הלאה, לשכבת ${KINDS[eng.kinds[eng.active + 1]].name}`, svg('M15 5l-7 7 7 7', 16)));
     tray.replaceChildren(...rows);
   }
 
@@ -136,9 +191,10 @@ export async function openStudio(root, page, { onExit }) {
       toggle('מסגרת מסקינג טייפ', 'הצבע לא נכנס לשוליים. מסירים ונשארת מסגרת נקייה', () => eng.tape, (v) => eng.setTape(v)),
       toggle('סימטריה', 'כל קו מצטייר גם בצד השני של העמוד', () => eng.sym, (v) => { eng.sym = v; }),
       toggle('קו חלק', 'היד רועדת? הקו מתיישר תוך כדי ציור', () => eng.smooth, (v) => { eng.smooth = v; }),
-      h('button', { class: 'btn', onclick: () => { closeSheet(); eng.clearLayer(); toast('השכבה נוקתה. אפשר לבטל'); } }, `לנקות את שכבת ${LAYERS[eng.active].name}`),
+      h('button', { class: 'btn', onclick: layersSheet }, 'סדר השכבות'),
+      h('button', { class: 'btn', onclick: () => { closeSheet(); eng.clearLayer(); toast('השכבה נוקתה. אפשר לבטל'); } }, `לנקות את שכבת ${kindOf().name}`),
       h('button', { class: 'btn', onclick: async () => { closeSheet(); const blob = await new Promise((r) => eng.flat(1).toBlob(r, 'image/png')); const a = h('a', { href: URL.createObjectURL(blob), download: 'smudge-page.png' }); document.body.append(a); a.click(); a.remove(); } }, 'לשמור את העמוד כתמונה'),
-      h('button', { class: 'btn danger', onclick: async () => { closeSheet(); if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שיצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { clearTimeout(timer); await saving; await store.delPage(page.id); onExit(); } } }, 'למחוק את העמוד')));
+      h('button', { class: 'btn danger', onclick: async () => { closeSheet(); if (await confirmSheet(cover ? 'לנקות את הכריכה?' : 'למחוק את העמוד?', cover ? 'כל מה שיצרת על הכריכה יימחק. הצבע והתווית נשארים.' : 'העמוד וכל מה שיצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', cover ? 'לנקות' : 'למחוק')) { clearTimeout(timer); await saving; await store.delPage(page.id); onExit(); } } }, cover ? 'לנקות את הכריכה' : 'למחוק את העמוד')));
   }
 
   // ---- layout ----
@@ -146,9 +202,10 @@ export async function openStudio(root, page, { onExit }) {
     const r = stage.getBoundingClientRect(), k = Math.min((r.width - 28) / W, (r.height - 74) / H); // room for the tabs above the page
     if (k <= 0) return;
     wrap.style.width = Math.floor(W * k) + 'px'; wrap.style.height = Math.floor(H * k) + 'px'; ghost.style.fontSize = (W * k) / 36 + 'px';
+    makeRoom();
   }
   const ro = new ResizeObserver(fit);
   root.replaceChildren(h('div', { class: 'studio' }, bar, stage, tray));
   ro.observe(stage); fit(); paintLayers(); paintTray(); paintBar();
-  return { eng, flush: () => { clearTimeout(timer); return save(); }, destroy: async () => { ro.disconnect(); clearTimeout(timer); await save(); } };
+  return { eng, flush: () => { clearTimeout(timer); return save(); }, destroy: async () => { ro.disconnect(); clearTimeout(timer); clearTimeout(roomTimer); await save(); } };
 }
