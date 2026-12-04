@@ -1,6 +1,6 @@
 // Smudge service worker: network first, cache as fallback, so the app opens offline
 // and a new version shows up as soon as there is a connection.
-const CACHE = 'smudge-v9';
+const CACHE = 'smudge-v10';
 const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/store.js', 'js/ui.js', 'js/assets.js', 'js/textures.js', 'js/toolart.js', 'js/stickers.js',
   'js/engine.js', 'js/studio.js', 'js/planner.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => {

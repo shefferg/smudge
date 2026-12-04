@@ -1,8 +1,8 @@
 // Smudge: the notebook (home), journal pages, and the way into the creation page.
-import { h, svg, sheet, closeSheet, toast, confirmSheet } from './ui.js';
+import { h, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
 import { store, uid } from './store.js';
 import { openStudio } from './studio.js';
-import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS } from './planner.js';
+import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS, presetBlocks, sizePlanner } from './planner.js';
 import { maskOf } from './engine.js';
 import { W, H, mk, pagePaper } from './assets.js';
 
@@ -33,7 +33,7 @@ async function createPage(kind, opts) {
     const page = { id: uid(), created: Date.now(), kind: kind === 'blank' ? 'art' : kind, paper: kind === 'art' ? 'plain' : 'dots' };
     if (kind === 'art') page.title = 'עמוד יצירה';
     else if (kind === 'blank') page.title = 'דף ריק';
-    else { page.data = newPlanner(kind, new Date(), o); const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)); if (lay) page.data.layout = lay; } // a new page takes the layout chosen last time
+    else { page.data = newPlanner(kind, new Date(), o); const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)), mine = lay === 'mine' && (await store.meta('mylayout-' + kind)); if (mine) page.data.blocks = JSON.parse(JSON.stringify(mine)); else if (lay && lay !== 'mine') page.data.layout = lay; } // a new page takes the layout chosen last time
     if (kind === 'month') { // dates written ahead in a yearly plan arrive on the month's own page
       for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) if (mo.y === page.data.y && mo.m === page.data.m) for (const it of mo.items) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t;
     }
@@ -146,7 +146,7 @@ async function pageFace(page, width) {
     return h('div', { class: 'face ' + (page.paper || 'plain') }, page.thumb ? h('img', { src: page.thumb, alt: titleOf(page), draggable: 'false' }) : h('span', { class: 'face-hint' }, 'עמוד ריק'));
   }
   const P = await parts(page), half = (src, paper) => { const cv = h('canvas', {}); cv.width = W / 2; cv.height = H / 2; const c = cv.getContext('2d'); if (paper) c.drawImage(pagePaper('dots'), 0, 0, cv.width, cv.height); c.drawImage(src, 0, 0, cv.width, cv.height); return cv; };
-  const body = h('div', { class: 'ghost shown', style: { fontSize: width / 36 + 'px' } });
+  const body = h('div', { class: 'ghost shown' }); sizePlanner(body, width);
   await renderPlanner(body, page, { readonly: true });
   const face = h('div', { class: 'face' }, half(P.under, true), body, P.any ? h('span', { class: 'over' }, half(P.over)) : null);
   face.room = () => avoidGlued(body, face, P.mask);
@@ -287,7 +287,8 @@ async function pageView(id) {
   const room = () => { if (wrap.isConnected) avoidGlued(body, wrap, P.mask); };
   let timer, gone = false; // once the page is deleted nothing may save it again
   const persist = async () => { if (gone) return; page.thumb = await plannerThumb(page, P); page.touched = Date.now(); await store.putPage(page); };
-  const draw = () => renderPlanner(body, page, { onchange: () => { clearTimeout(timer); timer = setTimeout(persist, 500); }, onrender: room });
+  let editing = null; // while the page is being arranged: { sel: the chosen block }
+  const draw = () => renderPlanner(body, page, { onchange: () => { clearTimeout(timer); timer = setTimeout(persist, 500); }, onrender: room, edit: editing });
   await draw();
   // dates written ahead in a yearly plan can be pulled into the month's own page at any time
   const pull = h('button', { class: 'pull-btn', hidden: true });
@@ -297,22 +298,53 @@ async function pageView(id) {
   const checkPull = async () => { const w = await waiting(); pull.hidden = !w.length; pull.textContent = w.length === 1 ? 'יש תאריך אחד בתכנון השנתי. למשוך לחודש' : `יש ${w.length} תאריכים בתכנון השנתי. למשוך לחודש`; };
   pull.addEventListener('click', async () => { for (const it of await waiting()) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t; await persist(); await draw(); checkPull(); toast('התאריכים נוספו לחודש'); });
   checkPull();
-  function layoutSheet() {
-    const opts = h('div', { class: 'layout-opts' }), d = page.data, cur = () => d.layout || LAYOUTS[page.kind][0][0];
-    const paint = () => opts.replaceChildren(...LAYOUTS[page.kind].map(([lid, name, path]) => h('button', { class: 'layout-opt' + (lid === cur() ? ' on' : ''), 'aria-pressed': String(lid === cur()), onclick: async () => { d.layout = lid; store.setMeta('layout-' + page.kind, lid); paint(); await draw(); persist(); } }, svg(path, 54), h('span', {}, name))));
+  const clone = (x) => JSON.parse(JSON.stringify(x));
+  async function layoutSheet() {
+    const opts = h('div', { class: 'layout-opts' }), d = page.data, mine = await store.meta('mylayout-' + page.kind);
+    const cur = () => (d.blocks ? 'custom' : d.layout || LAYOUTS[page.kind][0][0]);
+    const paint = () => opts.replaceChildren(
+      ...LAYOUTS[page.kind].map(([lid, name, path]) => h('button', { class: 'layout-opt' + (lid === cur() ? ' on' : ''), 'aria-pressed': String(lid === cur()), onclick: async () => { d.layout = lid; delete d.blocks; store.setMeta('layout-' + page.kind, lid); paint(); await draw(); persist(); } }, svg(path, 54), h('span', {}, name))),
+      mine ? h('button', { class: 'layout-opt', onclick: async () => { d.blocks = clone(mine); store.setMeta('layout-' + page.kind, 'mine'); closeSheet(); await draw(); persist(); } }, svg('M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.300l6-.7z', 54), h('span', {}, 'הפריסה שלי')) : null);
     paint();
-    const habits = page.kind !== 'week' ? null : (() => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(!d.noHabits), onclick: async () => { d.noHabits = !d.noHabits; b.setAttribute('aria-checked', String(!d.noHabits)); await draw(); persist(); } }, h('span', {}, h('b', {}, 'מעקב הרגלים'), h('small', {}, 'הטבלה השחורה בתחתית השבוע')), h('span', { class: 'switch' })); return b; })();
-    sheet('איך העמוד בנוי', h('div', { class: 'helpers' }, h('p', { class: 'muted' }, 'אפשר להחליף בכל רגע. מה שכתוב בעמוד נשאר.'), opts, habits));
+    const habits = page.kind !== 'week' || d.blocks ? null : (() => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(!d.noHabits), onclick: async () => { d.noHabits = !d.noHabits; b.setAttribute('aria-checked', String(!d.noHabits)); await draw(); persist(); } }, h('span', {}, h('b', {}, 'מעקב הרגלים'), h('small', {}, 'הטבלה השחורה בתחתית השבוע')), h('span', { class: 'switch' })); return b; })();
+    sheet('איך העמוד בנוי', h('div', { class: 'helpers' },
+      h('p', { class: 'muted' }, d.blocks ? 'העמוד הזה סודר ביד. בחירה באחת הפריסות המוכנות תחליף את הסידור. מה שכתוב נשאר.' : 'בוחרים פריסה מוכנה, או מסדרים לבד. מה שכתוב בעמוד נשאר.'),
+      opts, habits,
+      h('button', { class: 'btn primary', onclick: () => { closeSheet(); arrange(true); } }, 'לסדר את העמוד בעצמי')));
   }
-  const fit = () => { const w = Math.min(stage.clientWidth - 16, 620); wrap.style.width = w + 'px'; wrap.style.minHeight = Math.round(w * H / W) + 'px'; wrap.style.backgroundSize = `${w / 20}px ${w / 20}px`; wrap.style.backgroundPosition = `${w / 40}px ${w / 40}px`; body.style.fontSize = w / 36 + 'px'; room(); };
+  // Arranging by hand: every part of the page can be moved and stretched from dot to dot, removed, or joined by new parts.
+  const editBar = h('div', { class: 'edit-bar', hidden: true });
+  async function arrange(on) {
+    editing = on ? { sel: -1 } : null; editBar.hidden = !on; fab.hidden = on; wrap.classList.toggle('arranging', on);
+    await draw(); if (!on) persist();
+  }
+  function addPart() {
+    const d = page.data;
+    // the first empty stretch of the page that can hold the new part
+    const spot = (sizes) => { for (const [w, hh] of sizes) for (let y = 2; y <= 27 - hh; y++) for (const x of [0, 10]) if (x + w <= 19 && !d.blocks.some((b) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + hh)) return { x, y, w, h: hh }; return { x: 0, y: 3, w: sizes[0][0], h: sizes[0][1] }; };
+    const put = async (b) => { closeSheet(); d.blocks.push(b); editing.sel = d.blocks.length - 1; await draw(); persist(); };
+    sheet('חלק חדש בעמוד', h('div', { class: 'helpers' },
+      h('button', { class: 'btn', onclick: async () => { closeSheet(); const t = await ask('שם הרשימה', { placeholder: 'למשל: לקנות, רעיונות, תודות', ok: 'להוסיף לעמוד' }); if (t) put({ t: 'box', ...spot([[9, 6], [9, 4], [9, 3]]), list: 'x:' + uid(), title: t, frame: 'box' }); } }, 'רשימה משלי'),
+      h('button', { class: 'btn', onclick: () => put({ t: 'free', ...spot([[9, 6], [9, 4], [9, 3]]), frame: 'box' }) }, 'מסגרת ריקה, מקום ליצירה'),
+      page.kind === 'list' || d.blocks.some((b) => b.t === 'habits') ? null : h('button', { class: 'btn', onclick: () => put({ t: 'habits', ...spot([[19, 3], [9, 3]]) }) }, 'מעקב הרגלים שבועי'),
+      page.kind !== 'day' || d.blocks.some((b) => b.t === 'hours') ? null : h('button', { class: 'btn', onclick: () => put({ t: 'hours', ...spot([[9, 16]]) }) }, 'היום לפי שעות'),
+      h('p', { class: 'muted' }, 'החלק נכנס למקום פנוי בעמוד, ואז גוררים אותו ומותחים מהפינה.')));
+  }
+  editBar.append(
+    h('span', { class: 'edit-hint' }, 'גוררים חלק כדי להזיז. העיגול בפינה מותח אותו.'),
+    h('button', { class: 'btn', onclick: addPart }, '+ חלק'),
+    h('button', { class: 'btn', onclick: async () => { delete page.data.blocks; editing.sel = -1; await draw(); persist(); toast('חזרה לפריסה המוכנה'); } }, 'איפוס'),
+    h('button', { class: 'btn', onclick: async () => { await store.setMeta('mylayout-' + page.kind, clone(page.data.blocks)); await store.setMeta('layout-' + page.kind, 'mine'); toast('נשמר. עמודים חדשים מהסוג הזה ייפתחו כך'); } }, 'לשמור כפריסה שלי'),
+    h('button', { class: 'btn primary', onclick: () => arrange(false) }, 'סיום'));
+  const fab = h('a', { class: 'fab', href: '#/s/' + id }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z'), 'ליצור על העמוד');
+  const fit = () => { const w = Math.min(stage.clientWidth - 16, 620); wrap.style.width = w + 'px'; wrap.style.height = Math.round(w * H / W) + 'px'; wrap.style.backgroundSize = `${w / 20}px ${w / 20}px`; wrap.style.backgroundPosition = `${w / 40}px ${w / 40}px`; sizePlanner(body, w); room(); };
   const ro = new ResizeObserver(fit);
   app.replaceChildren(h('div', { class: 'studio' },
     h('header', { class: 'bar' },
       h('a', { class: 'bar-back', href: '#/' }, svg('M9 5l7 7-7 7', 18), 'המחברת'),
       h('span', { class: 'bar-title' }, titleOf(page)),
       h('div', { class: 'bar-actions' }, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { gone = true; clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
-    pull, stage,
-    h('a', { class: 'fab', href: '#/s/' + id }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z'), 'ליצור על העמוד')));
+    pull, stage, fab, editBar));
   ro.observe(stage); fit();
   if (!page.thumb) persist();
   current = { destroy: async () => { ro.disconnect(); clearTimeout(timer); await persist(); } };

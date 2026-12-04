@@ -5,7 +5,7 @@ import { store } from './store.js';
 import { Engine, TOOLS } from './engine.js';
 import { toolPicture, panPicture } from './toolart.js';
 import { PALETTES, INK, STENCILS, stencilThumb, STAMPS, stampThumb, getPapers, PAPER_FAMILIES, PUNCHES, punchPath, TEXT_STYLES, W, H, mk } from './assets.js';
-import { renderPlanner, plannerTitle, avoidGlued } from './planner.js';
+import { renderPlanner, plannerTitle, avoidGlued, sizePlanner } from './planner.js';
 import { STICKERS, stickerCanvas } from './stickers.js';
 
 // The kinds of layer. A page starts with one of each, in this order from the bottom up.
@@ -221,7 +221,7 @@ export async function openStudio(root, page, { onExit }) {
   function fit() {
     const r = stage.getBoundingClientRect(), k = Math.min((r.width - 28) / W, (r.height - 74) / H); // room for the tabs above the page
     if (k <= 0) return;
-    wrap.style.width = Math.floor(W * k) + 'px'; wrap.style.height = Math.floor(H * k) + 'px'; ghost.style.fontSize = (W * k) / 36 + 'px';
+    wrap.style.width = Math.floor(W * k) + 'px'; wrap.style.height = Math.floor(H * k) + 'px'; sizePlanner(ghost, Math.floor(W * k));
     makeRoom();
   }
   const ro = new ResizeObserver(fit);
