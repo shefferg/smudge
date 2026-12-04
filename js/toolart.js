@@ -2,6 +2,7 @@
 // it really makes (drawn by the tool itself), and each colour is a pan of paint.
 import { mk, INK, shade, STAMPS, stampCanvas } from './assets.js';
 import { strokeOn, eraseSeg, paperPattern, drawPaper, drawTape } from './engine.js';
+import { stickerCanvas } from './stickers.js';
 
 const K = 2, LW = 180, LH = 84; // drawn at twice the logical size
 // Seeded randomness, so a tool looks the same every time it is drawn.
@@ -179,6 +180,11 @@ export function toolPicture(id, color = '#35B8B0') {
       x.globalAlpha = 0.18; x.strokeStyle = '#4A2E12'; x.lineWidth = 0.5; const R = rng(7); for (let i = 0; i < 9; i++) { const y = 30 + R() * 26; x.beginPath(); x.moveTo(108, y); x.quadraticCurveTo(133, y + (R() - 0.5) * 3, 158, y + (R() - 0.5) * 2); x.stroke(); }
       x.globalAlpha = 0.75; const ink = stampCanvas(STAMPS[0], 40, INK); x.drawImage(ink, 123, 33, 20, 20 * (ink.height / ink.width));
     });
+  } else if (id === 'sticker') { // a sheet of stickers, one already peeled off
+    shadowed(() => { c.save(); c.translate(236, 84); c.rotate(0.05); c.fillStyle = '#F6F3EC'; c.beginPath(); c.roundRect(-96, -64, 192, 128, 6); c.fill(); c.restore(); });
+    const put = (sid, x, y, k, r, lift) => { const st = stickerCanvas(sid); c.save(); c.translate(x, y); c.rotate(r); if (lift) { c.shadowColor = 'rgba(40,30,18,.4)'; c.shadowBlur = 9; c.shadowOffsetY = 5; } c.drawImage(st, -st.width * k / 2, -st.height * k / 2, st.width * k, st.height * k); c.restore(); };
+    put('flower', 188, 62, 0.3, 0.05); put('star', 252, 56, 0.28, 0.1); put('sprig', 300, 86, 0.36, 0.2); put('cup', 196, 116, 0.27, 0); put('check', 250, 114, 0.26, 0.05);
+    put('heart', 78, 86, 0.5, -0.2, true);
   } else if (id === 'torn') {
     shadowed(() => drawPaper(c, [{ x: 150, y: 30 }, { x: 318, y: 22 }, { x: 326, y: 130 }, { x: 160, y: 142 }], true, 'book'));
     shadowed(() => drawPaper(c, [{ x: 40, y: 52 }, { x: 214, y: 40 }, { x: 222, y: 124 }, { x: 46, y: 134 }], true, 'kraft'));
@@ -202,6 +208,12 @@ export function toolPicture(id, color = '#35B8B0') {
       const g = x.createRadialGradient(140, 42, 15, 140, 42, 27); g.addColorStop(0, '#B93567'); g.addColorStop(0.5, '#E2588A'); g.addColorStop(1, '#C23C6E'); ring2(27, 15, g);
       x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 0.4; for (let r = 16.5; r < 27; r += 1.5) { x.beginPath(); x.arc(140, 42, r, 0, 7); x.stroke(); }
       const k = x.createRadialGradient(140, 42, 11, 140, 42, 15); k.addColorStop(0, '#9C7A4C'); k.addColorStop(1, '#D8B988'); ring2(15, 11.5, k);
+    });
+  } else if (id === 'bgphoto') { // a photograph filling the page
+    const g = c.createLinearGradient(0, 0, 0, LH * K); g.addColorStop(0, '#8FBBE0'); g.addColorStop(0.5, '#F2D6B8'); g.addColorStop(0.52, '#7FA37F'); g.addColorStop(1, '#4E6E52'); c.fillStyle = g; c.fillRect(0, 0, LW * K, LH * K);
+    c.fillStyle = '#FFF3C4'; c.beginPath(); c.arc(250, 62, 20, 0, 7); c.fill(); c.fillStyle = '#5E7F62'; c.beginPath(); c.moveTo(0, 96); c.quadraticCurveTo(90, 50, 180, 92); c.quadraticCurveTo(260, 60, 360, 96); c.lineTo(360, 168); c.lineTo(0, 168); c.fill();
+    standing(c, (x) => { // a small camera
+      x.fillStyle = '#232326'; x.beginPath(); x.roundRect(20, 30, 46, 32, 5); x.fill(); x.fillRect(32, 25, 16, 7); x.fillStyle = '#D5D9DC'; x.beginPath(); x.arc(43, 46, 11, 0, 7); x.fill(); x.fillStyle = '#1B2733'; x.beginPath(); x.arc(43, 46, 8, 0, 7); x.fill(); x.fillStyle = 'rgba(255,255,255,.5)'; x.beginPath(); x.arc(40, 43, 2.4, 0, 7); x.fill();
     });
   } else if (id === 'photo') {
     const snap = (x, y, r, sky, land) => shadowed(() => { c.save(); c.translate(x, y); c.rotate(r); c.fillStyle = '#FDFCF8'; c.fillRect(-58, -62, 116, 124); c.shadowColor = 'transparent'; const g = c.createLinearGradient(0, -54, 0, 30); g.addColorStop(0, sky); g.addColorStop(0.62, '#F2D6B8'); g.addColorStop(0.64, land); g.addColorStop(1, shade(land, -0.3)); c.fillStyle = g; c.fillRect(-50, -54, 100, 86); c.restore(); });

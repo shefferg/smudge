@@ -2,7 +2,7 @@
 import { h, svg, sheet, closeSheet, toast, confirmSheet } from './ui.js';
 import { store, uid } from './store.js';
 import { openStudio } from './studio.js';
-import { renderPlanner, newPlanner, plannerTitle, avoidGlued } from './planner.js';
+import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS } from './planner.js';
 import { maskOf } from './engine.js';
 import { W, H, mk, pagePaper } from './assets.js';
 
@@ -10,24 +10,70 @@ const app = document.getElementById('app');
 let current = null; // the open view, if it needs closing
 
 const KINDS = [
-  { id: 'day', name: 'יום', d: 'M5 6h14M5 12h14M5 18h9' },
-  { id: 'week', name: 'שבוע', d: 'M4 5h16v14H4zM4 10h16M4 15h16M12 5v14' },
-  { id: 'month', name: 'חודש', d: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4' },
-  { id: 'list', name: 'אוסף או מעקב', d: 'M6 20V5h4v15M12 20V8h4v12M18 20l2-13' },
-  { id: 'art', name: 'עמוד יצירה', d: 'M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', main: true },
-  { id: 'blank', name: 'דף ריק', d: 'M6 3h9l4 4v14H6zM15 3v4h4', dashed: true },
+  { id: 'art', name: 'עמוד יצירה', sub: 'צבע, קולאז׳ ומילים', d: 'M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', main: true },
+  { id: 'day', name: 'יום', sub: 'משימות ורגעים של יום אחד', d: 'M5 6h14M5 12h14M5 18h9' },
+  { id: 'week', name: 'שבוע', sub: 'שבעה ימים ומעקב הרגלים', d: 'M4 5h16v14H4zM4 10h16M4 15h16M12 5v14' },
+  { id: 'month', name: 'חודש', sub: 'לוח של חודש שלם', d: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4' },
+  { id: 'year', name: 'תכנון שנתי', sub: 'תאריכים לחודשים הבאים', d: 'M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z' },
+  { id: 'list', name: 'רשימה', sub: 'ספרים, רעיונות, מידע חשוב', d: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01' },
+  { id: 'blank', name: 'דף ריק', sub: 'בלי כלום, להתחיל חופשי', d: 'M6 3h9l4 4v14H6zM15 3v4h4', dashed: true },
 ];
+const LISTS = ['ספרים לקרוא', 'סדרות וסרטים', 'רעיונות', 'מקומות לטייל', 'מתנות', 'דברים טובים שקרו', 'מידע חשוב', 'רמזים לסיסמאות'];
 const isArt = (p) => p.kind === 'art';
 const titleOf = (p) => (isArt(p) ? p.title || 'עמוד יצירה' : plannerTitle(p));
 
-async function createPage(kind) {
-  const page = { id: uid(), created: Date.now(), kind: kind === 'blank' ? 'art' : kind, paper: kind === 'art' ? 'plain' : 'dots' };
-  if (kind === 'art') page.title = 'עמוד יצירה';
-  else if (kind === 'blank') page.title = 'דף ריק';
-  else page.data = newPlanner(kind);
-  await store.putPage(page, true);
-  pos = (await store.pages()).length; sessionStorage.setItem('smudge-pos', pos);
-  location.hash = (isArt(page) ? '#/s/' : '#/p/') + page.id;
+async function createPage(kind, opts) {
+  if (kind === 'year' && !opts) return yearSheet();
+  if (kind === 'month' && !opts) return monthSheet();
+  if (kind === 'list' && !opts) return listSheet();
+  const make = async (o) => {
+    const page = { id: uid(), created: Date.now(), kind: kind === 'blank' ? 'art' : kind, paper: kind === 'art' ? 'plain' : 'dots' };
+    if (kind === 'art') page.title = 'עמוד יצירה';
+    else if (kind === 'blank') page.title = 'דף ריק';
+    else { page.data = newPlanner(kind, new Date(), o); const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)); if (lay) page.data.layout = lay; } // a new page takes the layout chosen last time
+    if (kind === 'month') { // dates written ahead in a yearly plan arrive on the month's own page
+      for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) if (mo.y === page.data.y && mo.m === page.data.m) for (const it of mo.items) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t;
+    }
+    await store.putPage(page, true); return page;
+  };
+  const first = await make(opts || {}), count = (await store.pages()).length;
+  if (opts && opts.twice) { const d = new Date(opts.y, opts.m + 6, 1); await make({ y: d.getFullYear(), m: d.getMonth() }); }
+  pos = count; sessionStorage.setItem('smudge-pos', pos);
+  location.hash = (isArt(first) ? '#/s/' : '#/p/') + first.id;
+}
+// Which month to open: the current one, or the next one if the current month already has its page.
+async function monthSheet() {
+  const now = new Date(), months = Array.from({ length: 12 }, (_, i) => new Date(now.getFullYear(), now.getMonth() + i, 1));
+  const have = new Set((await store.pages()).filter((p) => p.kind === 'month').map((p) => `${p.data.y}-${p.data.m}`)), taken = (d) => have.has(`${d.getFullYear()}-${d.getMonth()}`);
+  let pick = Math.max(0, months.findIndex((d) => !taken(d))); const chips = h('div', { class: 'chips' });
+  const paint = () => chips.replaceChildren(...months.map((d, i) => h('button', { class: 'chip' + (i === pick ? ' on' : ''), disabled: taken(d), 'aria-pressed': String(i === pick), title: taken(d) ? 'כבר במחברת' : null, onclick: () => { pick = i; paint(); } }, taken(d) ? '✓ ' : '', `${MONTHS_HE[d.getMonth()]} ${d.getFullYear()}`)));
+  paint();
+  sheet('איזה חודש?', h('div', { class: 'helpers' },
+    have.size ? h('p', { class: 'muted' }, 'חודשים עם ✓ כבר נמצאים במחברת.') : null, chips,
+    h('button', { class: 'btn primary', onclick: () => { closeSheet(); createPage('month', { y: months[pick].getFullYear(), m: months[pick].getMonth() }); } }, 'לפתוח את החודש')));
+}
+// A yearly plan: six months to a page, starting from any month.
+function yearSheet() {
+  const now = new Date(), months = Array.from({ length: 12 }, (_, i) => new Date(now.getFullYear(), now.getMonth() + i, 1));
+  let pick = 0; const chips = h('div', { class: 'chips' });
+  const paint = () => chips.replaceChildren(...months.map((d, i) => h('button', { class: 'chip' + (i === pick ? ' on' : ''), 'aria-pressed': String(i === pick), onclick: () => { pick = i; paint(); } }, `${MONTHS_HE[d.getMonth()]} ${d.getFullYear()}`)));
+  paint();
+  const go = (twice) => { closeSheet(); createPage('year', { y: months[pick].getFullYear(), m: months[pick].getMonth(), twice }); };
+  sheet('תכנון שנתי', h('div', { class: 'helpers' },
+    h('p', { class: 'muted' }, 'לוח של החודשים הבאים, שישה בעמוד. רושמים בו תאריכים מראש: ימי הולדת, חופשות, אירועים. כשנפתח עמוד של אותו חודש, התאריכים כבר מחכים בו.'),
+    h('b', {}, 'מאיזה חודש להתחיל?'), chips,
+    h('button', { class: 'btn primary', onclick: () => go(false) }, 'חצי שנה, בעמוד אחד'),
+    h('button', { class: 'btn', onclick: () => go(true) }, 'שנה שלמה, בשני עמודים')));
+}
+// A list: one subject, and a line for each thing in it.
+function listSheet() {
+  const input = h('input', { class: 'field', placeholder: 'או שם משלך, למשל: מתכונים לנסות', maxlength: 30, enterkeyhint: 'done' });
+  const go = (title) => { closeSheet(); createPage('list', { title }); };
+  sheet('רשימה', h('form', { class: 'helpers', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (t) go(t); else input.focus(); } },
+    h('p', { class: 'muted' }, 'עמוד לנושא אחד שממשיך להתמלא לאורך השנה. מוסיפים שורה אחרי שורה. מי שרוצה יכול לשים סימן לפני שורה (משימה, הערה ועוד).'),
+    h('b', {}, 'על מה הרשימה?'),
+    h('div', { class: 'chips' }, ...LISTS.map((name) => h('button', { type: 'button', class: 'chip', onclick: () => go(name) }, name))),
+    input, h('button', { class: 'btn primary', type: 'submit' }, 'לפתוח את הרשימה')));
 }
 
 // ---------- what is on a page, in two parts: under the journal's writing, and over it ----------
@@ -105,17 +151,21 @@ async function home() {
     if (i === n + 1) return h('div', { class: 'leaf blank' },
       h('h2', {}, n ? 'העמוד הבא' : 'העמוד הראשון'),
       h('p', {}, n ? 'מה יהיה בו?' : 'אין נכון ולא נכון. מה יהיה בו?'),
-      h('div', { class: 'next-grid' }, ...KINDS.map((k) => h('button', { class: 'next-btn' + (k.main ? ' main' : ''), onclick: () => { if (!swiped) createPage(k.id); } }, svg(k.d), k.name))));
+      h('div', { class: 'next-grid' }, ...KINDS.map((k) => h('button', { class: 'next-btn' + (k.main ? ' main' : ''), onclick: () => { if (!swiped) createPage(k.id); } }, svg(k.d), h('b', {}, k.name), h('small', {}, k.sub)))));
     const p = pages[i - 1], face = await pageFace(p, slot.clientWidth || 340);
     const el = h('a', { class: 'leaf', draggable: 'false', href: (isArt(p) ? '#/s/' : '#/p/') + p.id, 'aria-label': titleOf(p) + '. נגיעה פותחת את העמוד', onclick: (e) => { if (swiped) e.preventDefault(); } }, face);
     el.room = face.room; return el;
   }
+  let cur = null, seq = 0; // the leaf on show, and a counter so that a newer turn always wins over one still loading
   async function show(dir) {
-    sessionStorage.setItem('smudge-pos', pos);
-    const el = await leafFor(pos), old = slot.firstElementChild;
+    const my = ++seq; sessionStorage.setItem('smudge-pos', pos);
+    const el = await leafFor(pos); if (my !== seq) return;
+    for (const k of [...slot.children]) if (k !== cur) k.remove(); // whatever was still turning is done
+    const old = cur; cur = el;
+    if (old) { old.classList.remove('turn-in'); old.style.transition = ''; }
     if (old && dir > 0) { slot.prepend(el); old.classList.add('turn-out'); old.addEventListener('animationend', () => old.remove(), { once: true }); }
-    else if (old && dir < 0) { el.classList.add('turn-in'); slot.append(el); el.addEventListener('animationend', () => { old.remove(); el.classList.remove('turn-in'); }, { once: true }); }
-    else { slot.replaceChildren(el); if (pos >= 1 && pos <= n && !sessionStorage.getItem('smudge-peek')) { sessionStorage.setItem('smudge-peek', '1'); el.classList.add('peek'); } }
+    else if (old && dir < 0) { old.style.transform = ''; el.classList.add('turn-in'); slot.append(el); el.addEventListener('animationend', () => { old.remove(); el.classList.remove('turn-in'); }, { once: true }); }
+    else slot.replaceChildren(el);
     if (el.room) el.room();
     const page = pos >= 1 && pos <= n ? pages[pos - 1] : null;
     label.textContent = pos === 0 ? 'הכריכה' : page ? `עמוד ${pos} מתוך ${n} · ${titleOf(page)}` : n ? 'עמוד חדש, בסוף המחברת' : 'מחברת חדשה';
@@ -137,21 +187,25 @@ async function home() {
         p.thumb ? h('img', { class: 'index-thumb', src: p.thumb, alt: '' }) : h('span', { class: 'index-thumb' }), h('small', {}, `${i + 1} · ${titleOf(p)}`)))));
   }
   // In a Hebrew notebook the spine is on the right: the page is pulled to the right to turn it forward, and it follows the finger.
-  let sx = null, sy = 0;
-  const lifted = () => (slot.children.length === 1 ? slot.firstElementChild : null);
-  slot.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; swiped = false; });
+  let sx = null, sy = 0, dx = 0, dy = 0, t0 = 0;
+  const lifted = () => (cur && slot.children.length === 1 ? cur : null);
+  slot.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; dx = dy = 0; t0 = e.timeStamp; swiped = false; });
   slot.addEventListener('pointermove', (e) => {
-    if (sx == null) return; const dx = e.clientX - sx, dy = e.clientY - sy, leaf = lifted();
-    if (!leaf || pos === n + 1 || dx < 10 || Math.abs(dy) > Math.abs(dx)) return;
-    swiped = true; leaf.style.transform = `rotateY(${Math.min(112, (dx / slot.clientWidth) * 150)}deg)`;
+    if (sx == null) return; dx = e.clientX - sx; dy = e.clientY - sy; const leaf = lifted();
+    if (Math.abs(dx) > 10) swiped = true;
+    if (!leaf || pos === n + 1 || dx < 6 || Math.abs(dy) > Math.abs(dx) * 1.5) return;
+    leaf.style.transition = ''; leaf.style.transform = `rotateY(${Math.min(112, (dx / slot.clientWidth) * 150)}deg)`;
   });
   const drop = (e) => {
-    if (sx == null) return; const dx = e.clientX - sx, dy = e.clientY - sy, leaf = lifted(); sx = null;
-    const turn = e.type === 'pointerup' && Math.abs(dx) > 44 && Math.abs(dx) > Math.abs(dy) * 1.4;
-    if (turn) { swiped = true; go(dx > 0 ? 1 : -1); } if (leaf && !(turn && dx > 0)) leaf.style.transform = '';
+    if (sx == null) return; sx = null; const leaf = lifted();
+    // the last place the finger was seen decides, so a turn still happens when the browser cuts the gesture short
+    const far = Math.abs(dx) > Math.max(26, slot.clientWidth * 0.1), flick = Math.abs(dx) > 14 && e.timeStamp - t0 < 260;
+    const d = (far || flick) && Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : -1) : 0, np = clamp(pos + d, 0, n + 1);
+    if (d && np !== pos) { swiped = true; go(d); }
+    else if (leaf && leaf.style.transform) { leaf.style.transition = 'transform .18s ease-out'; leaf.style.transform = ''; }
     setTimeout(() => { swiped = false; }, 350);
   };
-  slot.addEventListener('pointerup', drop); slot.addEventListener('pointercancel', drop); slot.addEventListener('pointerleave', drop);
+  slot.addEventListener('pointerup', drop); slot.addEventListener('pointercancel', drop);
   const onKey = (e) => { if (e.target.closest && e.target.closest('input,textarea')) return; if (e.key === 'ArrowLeft') go(1); if (e.key === 'ArrowRight') go(-1); };
   document.addEventListener('keydown', onKey);
   current = { destroy: async () => document.removeEventListener('keydown', onKey) };
@@ -179,6 +233,7 @@ async function plannerThumb(page, P) {
   c.fillText(titleOf(page).slice(0, 16), cv.width * 0.9, 40);
   c.strokeStyle = '#1E1D1C'; c.lineWidth = 1.5; c.beginPath();
   if (page.kind === 'week') { c.moveTo(cv.width / 2, 80); c.lineTo(cv.width / 2, 330); for (const y of [165, 250]) { c.moveTo(20, y); c.lineTo(cv.width - 20, y); } }
+  else if (page.kind === 'year') { for (let i = 0; i <= 3; i++) { c.moveTo(20, 80 + i * 108); c.lineTo(cv.width - 20, 80 + i * 108); } c.moveTo(cv.width / 2, 80); c.lineTo(cv.width / 2, 404); }
   else if (page.kind === 'month') { for (let i = 0; i <= 5; i++) { c.moveTo(20, 90 + i * 52); c.lineTo(cv.width - 20, 90 + i * 52); } for (let i = 0; i <= 7; i++) { const x = 20 + i * (cv.width - 40) / 7; c.moveTo(x, 90); c.lineTo(x, 350); } }
   else { const n = Math.min(8, (page.data.items || []).length + 2); for (let i = 0; i < n; i++) { c.moveTo(40, 100 + i * 32); c.lineTo(cv.width - 30, 100 + i * 32); } }
   c.globalAlpha = 0.5; c.stroke(); c.globalAlpha = 1;
@@ -198,15 +253,31 @@ async function pageView(id) {
   const room = () => { if (wrap.isConnected) avoidGlued(body, wrap, P.mask); };
   let timer;
   const persist = async () => { page.thumb = await plannerThumb(page, P); page.touched = Date.now(); await store.putPage(page); };
-  await renderPlanner(body, page, { onchange: () => { clearTimeout(timer); timer = setTimeout(persist, 500); }, onrender: room });
+  const draw = () => renderPlanner(body, page, { onchange: () => { clearTimeout(timer); timer = setTimeout(persist, 500); }, onrender: room });
+  await draw();
+  // dates written ahead in a yearly plan can be pulled into the month's own page at any time
+  const pull = h('button', { class: 'pull-btn', hidden: true });
+  const waiting = async () => { const out = []; if (page.kind !== 'month') return out;
+    for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) if (mo.y === page.data.y && mo.m === page.data.m) for (const it of mo.items) if (!(page.data.cells[it.d] || '').includes(it.t)) out.push(it);
+    return out; };
+  const checkPull = async () => { const w = await waiting(); pull.hidden = !w.length; pull.textContent = w.length === 1 ? 'יש תאריך אחד בתכנון השנתי. למשוך לחודש' : `יש ${w.length} תאריכים בתכנון השנתי. למשוך לחודש`; };
+  pull.addEventListener('click', async () => { for (const it of await waiting()) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t; await persist(); await draw(); checkPull(); toast('התאריכים נוספו לחודש'); });
+  checkPull();
+  function layoutSheet() {
+    const opts = h('div', { class: 'layout-opts' }), d = page.data, cur = () => d.layout || LAYOUTS[page.kind][0][0];
+    const paint = () => opts.replaceChildren(...LAYOUTS[page.kind].map(([lid, name, path]) => h('button', { class: 'layout-opt' + (lid === cur() ? ' on' : ''), 'aria-pressed': String(lid === cur()), onclick: async () => { d.layout = lid; store.setMeta('layout-' + page.kind, lid); paint(); await draw(); persist(); } }, svg(path, 54), h('span', {}, name))));
+    paint();
+    const habits = page.kind !== 'week' ? null : (() => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(!d.noHabits), onclick: async () => { d.noHabits = !d.noHabits; b.setAttribute('aria-checked', String(!d.noHabits)); await draw(); persist(); } }, h('span', {}, h('b', {}, 'מעקב הרגלים'), h('small', {}, 'הטבלה השחורה בתחתית השבוע')), h('span', { class: 'switch' })); return b; })();
+    sheet('איך העמוד בנוי', h('div', { class: 'helpers' }, h('p', { class: 'muted' }, 'אפשר להחליף בכל רגע. מה שכתוב בעמוד נשאר.'), opts, habits));
+  }
   const fit = () => { const w = Math.min(stage.clientWidth - 16, 620); wrap.style.width = w + 'px'; wrap.style.minHeight = Math.round(w * H / W) + 'px'; wrap.style.backgroundSize = `${w / 20}px ${w / 20}px`; wrap.style.backgroundPosition = `${w / 40}px ${w / 40}px`; body.style.fontSize = w / 36 + 'px'; room(); };
   const ro = new ResizeObserver(fit);
   app.replaceChildren(h('div', { class: 'studio' },
     h('header', { class: 'bar' },
       h('a', { class: 'bar-back', href: '#/' }, svg('M9 5l7 7-7 7', 18), 'המחברת'),
       h('span', { class: 'bar-title' }, titleOf(page)),
-      h('div', { class: 'bar-actions' }, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
-    stage,
+      h('div', { class: 'bar-actions' }, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
+    pull, stage,
     h('a', { class: 'fab', href: '#/s/' + id }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z'), 'ליצור על העמוד')));
   ro.observe(stage); fit();
   if (!page.thumb) persist();
@@ -235,6 +306,9 @@ async function route() {
   for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(40,36,30,${0.015 + Math.random() * 0.03})`; x.beginPath(); x.ellipse(Math.random() * 240, Math.random() * 240, 10 + Math.random() * 40, 6 + Math.random() * 22, Math.random() * 3, 0, 7); x.fill(); }
   document.documentElement.style.setProperty('--desk-tex', `url(${c.toDataURL()})`);
 })();
+// The screen never zooms on its own: not on repeated taps, and not by pinching.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && current.flush) current.flush(); });
 route();

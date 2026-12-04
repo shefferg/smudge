@@ -4,20 +4,22 @@ import { h, svg, sheet, closeSheet, ask, toast, confirmSheet } from './ui.js';
 import { store } from './store.js';
 import { Engine, TOOLS } from './engine.js';
 import { toolPicture, panPicture } from './toolart.js';
-import { PALETTES, INK, STENCILS, stencilThumb, STAMPS, stampThumb, getPapers, TEXT_STYLES, W, H } from './assets.js';
+import { PALETTES, INK, STENCILS, stencilThumb, STAMPS, stampThumb, getPapers, PAPER_FAMILIES, PUNCHES, punchPath, TEXT_STYLES, W, H, mk } from './assets.js';
 import { renderPlanner, plannerTitle, avoidGlued } from './planner.js';
+import { STICKERS, stickerCanvas } from './stickers.js';
 
 // The kinds of layer. A page starts with one of each, in this order from the bottom up.
 export const KINDS = [
-  { name: 'רקע', sub: 'מורחים צבע על העמוד', tools: ['roller', 'flat', 'water', 'sponge', 'splatter', 'gesso', 'wipe'] },
+  { name: 'רקע', sub: 'מורחים צבע על העמוד', tools: ['roller', 'flat', 'water', 'sponge', 'splatter', 'gesso', 'bgphoto', 'wipe'] },
   { name: 'טקסטורה', sub: 'שבלונות וחותמות מעל מה שמתחת', tools: ['sponge', 'roller', 'stamp', 'wipe'] },
-  { name: 'קולאז׳', sub: 'קורעים, גוזרים ומדביקים נייר', tools: ['torn', 'cut', 'punch', 'washi', 'photo', 'wipe'] },
+  { name: 'קולאז׳', sub: 'מדבקות, נייר, וואשי ותמונות', tools: ['sticker', 'torn', 'cut', 'punch', 'washi', 'photo', 'wipe'] },
   { name: 'סימנים', sub: 'קווים ופרטים בעט', tools: ['liner', 'bold', 'marker', 'brushpen', 'pencil', 'pastel', 'wipe'] },
   { name: 'מילים', sub: 'מילה או משפט, בכתב שבוחרים', tools: ['text:hand', 'text:stamp', 'text:cut', 'text:sticker', 'text:type', 'wipe'] },
 ];
 const HINTS = {
-  torn: 'מציירים צורה באצבע, והנייר נקרע לפיה', cut: 'מציירים צורה באצבע, והמספריים גוזרים אותה', punch: 'נגיעה מניחה עיגול. מזיזים ומדביקים',
-  washi: 'גוררים מקצה לקצה כדי להדביק פס', stamp: 'נגיעה מטביעה. כל הטבעה יוצאת קצת אחרת', photo: 'בוחרים תמונה או ציור משלך',
+  sticker: 'בוחרים מדבקה, והיא מחכה על העמוד. מזיזים, מגדילים ומדביקים',
+  torn: 'מציירים צורה באצבע, והנייר נקרע לפיה', cut: 'מציירים צורה באצבע, והמספריים גוזרים אותה', punch: 'נגיעה מניחה צורה מנוקבת מהנייר. מזיזים ומדביקים',
+  washi: 'גוררים מקצה לקצה כדי להדביק פס', stamp: 'נגיעה מטביעה. כל הטבעה יוצאת קצת אחרת', photo: 'תמונה או ציור משלך, כמו הדפס שמדביקים', bgphoto: 'תמונה שממלאת את העמוד. אפשר להזיז, להגדיל ולסובב לפני שמדביקים',
 };
 const MAX_LAYERS = 8;
 
@@ -127,17 +129,19 @@ export async function openStudio(root, page, { onExit }) {
       return;
     }
     eng.setTool(id); paintTray();
-    if (id === 'photo' && !quiet) pickPhoto();
   }
-  function pickPhoto() {
-    const input = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+  function pickPhoto(camera) {
+    const input = h('input', { type: 'file', accept: 'image/*', capture: camera ? 'environment' : null, style: { display: 'none' } });
     input.addEventListener('change', async () => {
       const f = input.files[0]; if (!f) return;
-      try { eng.placeImage(await createImageBitmap(f)); } catch (err) { toast('לא הצלחתי לפתוח את התמונה הזאת'); }
+      try { eng.placeImage(await createImageBitmap(f, { imageOrientation: 'from-image' }), !!eng.tool.cover); } catch (err) { toast('לא הצלחתי לפתוח את התמונה הזאת'); }
     });
     document.body.append(input); input.click(); setTimeout(() => input.remove(), 60000);
   }
   let custom = null; // a colour mixed by hand
+  let stickerCat = 0, stickerId = null;
+  const paperFam = { strip: 3, other: 0 }; // washi opens on the tapes, the rest on plain papers
+  const punchIcon = (shape) => { const cv = mk(64, 64), c = cv.getContext('2d'); c.fillStyle = '#C9A77A'; c.fill(punchPath(shape, 48, 8), 'evenodd'); return cv; };
   const sample = (id) => {
     if (id.startsWith('text:')) return h('span', { class: 'tool-card' }, h('span', { class: 'tool-sample s-' + id.replace(':', '-') }, { hand: 'שלום', stamp: 'אבג', cut: 'היום', sticker: 'תודה', type: 'אבגד' }[id.slice(5)]));
     return h('span', { class: 'tool-card' }, h('img', { alt: '', draggable: 'false', src: toolPicture(id, eng.color) }));
@@ -165,9 +169,24 @@ export async function openStudio(root, page, { onExit }) {
         h('button', { class: 'pick text' + (!eng.stencil ? ' on' : ''), onclick: () => { eng.setStencil(null); paintTray(); } }, 'בלי שבלונה'),
         ...STENCILS.map((s) => h('button', { class: 'pick' + (eng.stencil && eng.stencil.id === s.id ? ' on' : ''), 'aria-label': 'שבלונת ' + s.name, title: s.name, onclick: () => { eng.setStencil(s.id); paintTray(); } }, stencilThumb(s.id)))));
     }
-    if (t.kind === 'stamp') rows.push(sec('איזו חותמת'), h('div', { class: 'picker', 'aria-label': 'חותמות' }, ...STAMPS.map((s) => h('button', { class: 'pick light' + (eng.stampId === s.id ? ' on' : ''), 'aria-label': 'חותמת ' + s.name, title: s.name, onclick: () => { eng.stampId = s.id; paintTray(); } }, stampThumb(s)))));
-    if (['lasso', 'punch', 'strip'].includes(t.kind)) rows.push(sec(t.kind === 'strip' ? 'איזה טייפ או נייר' : 'איזה נייר'), h('div', { class: 'picker', 'aria-label': 'ניירות' }, ...getPapers().map((p) => h('button', { class: 'pick paper' + (eng.paperId === p.id ? ' on' : ''), 'aria-label': p.name, title: p.name, style: { backgroundImage: `url(${p.url || (p.url = p.tile.toDataURL())})` }, onclick: () => { eng.paperId = p.id; paintTray(); } }))));
-    if (t.kind === 'photo') rows.push(h('div', { class: 'piece-row' }, h('button', { class: 'btn primary', onclick: pickPhoto }, 'לבחור תמונה')));
+    if (t.kind === 'stamp') {
+      const turn = (el) => { el.style.transform = `rotate(${eng.stampAngle}rad)`; return el; };
+      const picks = h('div', { class: 'picker', 'aria-label': 'חותמות' }, ...STAMPS.map((s) => h('button', { class: 'pick light' + (eng.stampId === s.id ? ' on' : ''), 'aria-label': 'חותמת ' + s.name, title: s.name, onclick: () => { eng.stampId = s.id; paintTray(); } }, turn(stampThumb(s)))));
+      rows.push(sec('איזו חותמת'), picks, sec('סיבוב'), h('label', { class: 'slider' }, svg('M20 12a8 8 0 11-3-6.2M20 4v4h-4', 18), h('input', { type: 'range', class: 'even', min: -180, max: 180, step: 5, value: Math.round(eng.stampAngle * 57.2958), 'aria-label': 'סיבוב החותמת', oninput: (e) => { eng.stampAngle = e.target.value / 57.2958; picks.querySelectorAll('canvas, img').forEach(turn); } }),
+        h('button', { class: 'mini-btn', onclick: () => { eng.stampAngle = 0; paintTray(); } }, 'ישר')));
+    }
+    if (t.kind === 'punch') rows.push(sec('איזו צורה'), h('div', { class: 'picker', 'aria-label': 'צורות' }, ...PUNCHES.map(([id, name]) => h('button', { class: 'pick light' + (eng.punchShape === id ? ' on' : ''), 'aria-label': name, title: name, onclick: () => { eng.punchShape = id; paintTray(); } }, punchIcon(id)))));
+    if (['lasso', 'punch', 'strip'].includes(t.kind)) {
+      const slot = t.kind === 'strip' ? 'strip' : 'other', fam = PAPER_FAMILIES[paperFam[slot]], all = getPapers();
+      rows.push(sec(t.kind === 'strip' ? 'איזה טייפ או נייר' : 'מאיזה נייר'),
+        h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי נייר' }, ...PAPER_FAMILIES.map(([name], i) => h('button', { class: 'pick text' + (i === paperFam[slot] ? ' on' : ''), role: 'tab', 'aria-selected': String(i === paperFam[slot]), onclick: () => { paperFam[slot] = i; paintTray(); } }, name))),
+        h('div', { class: 'picker', 'aria-label': 'ניירות' }, ...fam[1].map((id) => all.find((p) => p.id === id)).filter(Boolean).map((p) => h('button', { class: 'pick paper' + (eng.paperId === p.id ? ' on' : ''), 'aria-label': p.name, title: p.name, style: { backgroundImage: `url(${p.url || (p.url = p.tile.toDataURL())})` }, onclick: () => { eng.paperId = p.id; paintTray(); } }))));
+    }
+    if (t.kind === 'sticker') {
+      rows.push(sec('איזו מדבקה'), h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי מדבקות' }, ...STICKERS.map((cat, i) => h('button', { class: 'pick text' + (i === stickerCat ? ' on' : ''), role: 'tab', 'aria-selected': String(i === stickerCat), onclick: () => { stickerCat = i; paintTray(); } }, cat.name))),
+        h('div', { class: 'picker', 'aria-label': 'מדבקות' }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': 'מדבקה: ' + name, title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id); eng.placeSticker(stickerCanvas(id)); } }, h('img', { alt: '', draggable: 'false', src: stickerCanvas(id).toDataURL() })))));
+    }
+    if (t.kind === 'photo') rows.push(h('div', { class: 'piece-row start' }, h('button', { class: 'btn primary', onclick: () => pickPhoto(false) }, 'מהגלריה או מקובץ'), h('button', { class: 'btn', onclick: () => pickPhoto(true) }, 'לצלם עכשיו')));
     if (t.kind === 'text') rows.push(h('div', { class: 'piece-row' }, h('button', { class: 'btn primary', onclick: () => setTool(cur) }, 'לכתוב מילה')));
     // size, then colour
     if (t.size) rows.push(sec('גודל'), h('label', { class: 'slider' }, h('i', { class: 'sz small' }), h('input', { type: 'range', min: 0, max: 100, value: Math.round(eng.size01() * 100), 'aria-label': 'גודל הכלי', oninput: (e) => eng.setSize01(e.target.value / 100) }), h('i', { class: 'sz big' })));

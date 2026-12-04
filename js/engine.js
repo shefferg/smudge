@@ -1,6 +1,6 @@
 // The creation page engine: five layers on a fixed-size page, a stroke buffer,
 // and tools that try to behave like the real materials.
-import { W, H, mk, INK, pagePaper, getStencil, getPapers, STAMPS, stampCanvas, TEXT_STYLES, textCanvas, shade } from './assets.js';
+import { W, H, mk, INK, pagePaper, getStencil, getPapers, STAMPS, stampCanvas, TEXT_STYLES, textCanvas, shade, punchPath } from './assets.js';
 import { knock, grainOver, field } from './textures.js';
 
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -208,11 +208,13 @@ export const TOOLS = {
   gesso: { name: 'ג׳סו לבן', kind: 'brush', size: [30, 170, 90], smooth: 0.5, alpha: 0.88, fixed: '#FFFDF9', tex: 'dry2', ...lanes({ lane: 3.4, gap: 0.08, edge: 0.6, tone: 0.02 }) },
   wipe: { name: 'מגבון', kind: 'erase', size: [14, 110, 44] },
   stamp: { name: 'חותמת', kind: 'stamp', size: [60, 420, 190] },
+  sticker: { name: 'מדבקות', kind: 'sticker' },
   torn: { name: 'נייר קרוע', kind: 'lasso', torn: true },
   cut: { name: 'מספריים', kind: 'lasso' },
-  punch: { name: 'עיגול', kind: 'punch', size: [50, 420, 180] },
+  punch: { name: 'מחורר צורות', kind: 'punch', size: [50, 420, 180] },
   washi: { name: 'וואשי', kind: 'strip', size: [18, 90, 44] },
   photo: { name: 'תמונה שלי', kind: 'photo' },
+  bgphoto: { name: 'תמונת רקע', kind: 'photo', cover: true },
   liner: { name: 'ליינר 0.3', kind: 'brush', size: [1.5, 5, 2.6], smooth: 0.34, alpha: 0.94, ...BR.pen },
   bold: { name: 'עט עבה', kind: 'brush', size: [5, 26, 9], smooth: 0.34, alpha: 0.96, ...BR.pen },
   marker: { name: 'טוש לבן', kind: 'brush', size: [4, 30, 10], smooth: 0.34, alpha: 0.97, fixed: '#FFFDF9', ...BR.pen },
@@ -254,7 +256,7 @@ export class Engine {
     this.active = 0; this.toolId = 'roller'; this.color = '#35B8B0';
     this.sizes = {}; this.undoStack = []; this.redoStack = []; this.dirty = new Set();
     this.stencil = null; this.tape = false; this.sym = false; this.smooth = true;
-    this.paperId = 'kraft'; this.stampId = 'sprig'; this.piece = null; this.stroke = null; this.lasso = null; this.strip = null;
+    this.paperId = 'kraft'; this.stampId = 'sprig'; this.stampAngle = 0; this.punchShape = 'circle'; this.sticker = null; this.piece = null; this.stroke = null; this.lasso = null; this.strip = null;
     this.onchange = () => {}; this.onpiece = () => {};
     this._raf = 0;
     const input = this.input = top || view;
@@ -262,6 +264,7 @@ export class Engine {
     input.addEventListener('pointermove', (e) => this._move(e));
     input.addEventListener('pointerup', (e) => this._up(e));
     input.addEventListener('pointercancel', (e) => this._up(e));
+    for (const ev of ['touchstart', 'touchend']) input.addEventListener(ev, (e) => e.preventDefault(), { passive: false }); // no zoom, scroll or selection from taps on the page
     this.render();
   }
   get tool() { return TOOLS[this.toolId]; }
@@ -316,6 +319,8 @@ export class Engine {
       this.strip = { a: p, b: p };
     } else if (t.kind === 'punch') {
       this._punch(p);
+    } else if (t.kind === 'sticker' && this.sticker) {
+      this._float(this.sticker(), p.x, p.y, { shadow: true });
     }
     this.render();
   }
@@ -376,7 +381,7 @@ export class Engine {
     const cv = stampCanvas(def, Math.round(size), this.color);
     this._snapshot(this.active);
     const c = this.layers[this.active].getContext('2d');
-    c.save(); c.translate(p.x, p.y); c.rotate(rnd(-0.14, 0.14)); c.globalAlpha = rnd(0.82, 1); c.drawImage(cv, -cv.width / 2, -cv.height / 2); c.restore();
+    c.save(); c.translate(p.x, p.y); c.rotate(this.stampAngle + rnd(-0.07, 0.07)); c.globalAlpha = rnd(0.82, 1); c.drawImage(cv, -cv.width / 2, -cv.height / 2); c.restore();
     this._changed(this.active);
   }
   _paper(pts, torn) {
@@ -391,8 +396,8 @@ export class Engine {
   }
   _punch(p) {
     const d = Math.round(this.size('punch')), cv = mk(d + 20, d + 20), x = cv.getContext('2d');
-    const path = new Path2D(); path.arc(d / 2 + 10, d / 2 + 10, d / 2, 0, 7);
-    x.fillStyle = paperPattern(x, this.paperId); x.fill(path);
+    const path = punchPath(this.punchShape, d, 10);
+    x.fillStyle = paperPattern(x, this.paperId); x.fill(path, 'evenodd');
     curl(x, path, { x0: 10, y0: 10, x1: d + 10, y1: d + 10 });
     this._float(cv, p.x, p.y, { shadow: true });
   }
@@ -404,10 +409,12 @@ export class Engine {
     const style = TEXT_STYLES.find((s) => s.id === styleId) || TEXT_STYLES[0];
     this._float(textCanvas(text, style, this.color), W / 2, H / 2, { shadow: false });
   }
-  placeImage(img) {
-    const k = Math.min(1, 640 / Math.max(img.width, img.height)), cv = mk(Math.round(img.width * k), Math.round(img.height * k));
+  placeSticker(cv) { this._float(cv, W / 2, H / 2, { shadow: true }); }
+  // A picture from the gallery or the camera: a print to glue on, or, with `cover`, big enough to fill the page as a background.
+  placeImage(img, cover = false) {
+    const k = cover ? Math.max(W / img.width, H / img.height) : Math.min(1, 640 / Math.max(img.width, img.height)), cv = mk(Math.round(img.width * k), Math.round(img.height * k));
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    this._float(cv, W / 2, H / 2, { shadow: true });
+    this._float(cv, W / 2, H / 2, { shadow: !cover });
   }
   glue() {
     const p = this.piece; if (!p) return;
