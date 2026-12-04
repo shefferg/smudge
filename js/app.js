@@ -2,7 +2,7 @@
 import { h, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
 import { store, uid } from './store.js';
 import { openStudio } from './studio.js';
-import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS, presetBlocks, sizePlanner } from './planner.js';
+import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS, presetBlocks, sizePlanner, pageRange, eventsSheet } from './planner.js';
 import { maskOf } from './engine.js';
 import { W, H, mk, pagePaper } from './assets.js';
 
@@ -245,7 +245,8 @@ async function home() {
   current = { destroy: async () => document.removeEventListener('keydown', onKey) };
   app.replaceChildren(h('main', { class: 'desk' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
-      h('button', { class: 'icon-btn', 'aria-label': 'על האפליקציה', onclick: about }, svg('M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z'))),
+      h('span', { class: 'head-actions' }, h('button', { class: 'bar-btn', onclick: () => eventsSheet(null, () => show(0)) }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4M7 15h10', 20), 'אירועים וחגים'),
+        h('button', { class: 'icon-btn', 'aria-label': 'על האפליקציה', onclick: about }, svg('M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z')))),
     book,
     label, h('div', { class: 'book-nav' }, prev, mid, next), links));
   await show(0);
@@ -343,7 +344,7 @@ async function pageView(id) {
     h('header', { class: 'bar' },
       h('a', { class: 'bar-back', href: '#/' }, svg('M9 5l7 7-7 7', 18), 'המחברת'),
       h('span', { class: 'bar-title' }, titleOf(page)),
-      h('div', { class: 'bar-actions' }, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { gone = true; clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
+      h('div', { class: 'bar-actions' }, pageRange(page) ? h('button', { class: 'bar-btn', onclick: () => eventsSheet(pageRange(page), draw) }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4M7 15h10', 20), 'אירועים') : null, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { gone = true; clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
     pull, stage, fab, editBar));
   ro.observe(stage); fit();
   if (!page.thumb) persist();
@@ -378,4 +379,9 @@ document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.prev
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && current.flush) current.flush(); });
 route();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // When a new version takes over, the files on screen may be a mix of old and new: start clean.
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; if (!location.hash || location.hash === '#/') location.reload(); else toast('יש גרסה חדשה. היא תיטען בחזרה למחברת'); });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
