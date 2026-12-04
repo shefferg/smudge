@@ -22,6 +22,7 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const ltr = (t) => `\u2066${t}\u2069`; // keep number ranges left-to-right inside Hebrew text
 
 export function newPlanner(kind, today = new Date(), opts = {}) {
+  if (opts.date) today = new Date(opts.date); // a week or a day other than the current one
   if (kind === 'day') return { date: iso(today), items: [] };
   if (kind === 'week') {
     const start = addDays(today, -today.getDay()); // the week starts on Sunday
@@ -157,7 +158,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   } else if (page.kind === 'year') {
     const a = d.months[0], b = d.months[d.months.length - 1];
     body = [h('div', { class: 'pl-banner' }, h('span', { class: 'pl-tape' }, 'תכנון שנתי'), h('span', { class: 'pl-sub' }, `${MONTHS[a.m]} ${a.y} עד ${MONTHS[b.m]} ${b.y}`)),
-      h('div', { class: 'pl-year' }, ...d.months.map(monthBox))];
+      h('div', { class: 'pl-year ' + (d.layout || 'cal') }, ...d.months.map(monthBox))];
   } else {
     body = [h('div', { class: 'pl-banner' }, h('button', { class: 'pl-tape', onclick: async () => { if (readonly) return; const v = await ask('שם הרשימה', { value: d.title, ok: 'שמירה' }); if (v) { d.title = v; changed(); } } }, d.title)),
       box('', null, d.items, 'tall')];
@@ -203,5 +204,6 @@ export function avoidGlued(root, frame, mask) {
 export const LAYOUTS = {
   day: [['list', 'רשימה אחת', 'M4 3h16v18H4zM7 8h10M7 12h10M7 16h7'], ['sections', 'שלושה חלקים', 'M4 3h16v18H4zM4 9h16M4 15h16'], ['hours', 'לפי שעות', 'M4 3h16v18H4zM12 3v18M14 7h2M14 11h2M14 15h2M14 19h2M6 8h4M6 12h4']],
   week: [['grid', 'שישה ריבועים', 'M4 3h16v18H4zM12 3v18M4 9h16M4 15h16'], ['rows', 'שורה לכל יום', 'M4 3h16v18H4zM4 6h16M4 9h16M4 12h16M4 15h16M4 18h16'], ['side', 'ימים בצד, מקום פנוי לידם', 'M4 3h16v18H4zM12 3v18M12 6h8M12 9h8M12 12h8M12 15h8M12 18h8']],
+  year: [['cal', 'לוח קטן ותאריכים לידו', 'M4 3h16v18H4zM12 3v18M4 9h16M4 15h16M14 5h2v2h-2zM6 5h2v2H6zM14 11h2v2h-2zM6 11h2v2H6zM14 17h2v2h-2zM6 17h2v2H6z'], ['lines', 'רק תאריכים, יותר מקום לכתוב', 'M4 3h16v18H4zM12 3v18M4 9h16M4 15h16M14 6h4M6 6h4M14 12h4M6 12h4M14 18h4M6 18h4'], ['rows', 'חודש בכל שורה', 'M4 3h16v18H4zM4 6h16M4 9h16M4 12h16M4 15h16M4 18h16M16 3v18']],
   month: [['cal', 'לוח חודשי', 'M4 4h16v16H4zM4 8h16M4 12h16M4 16h16M8 4v16M12 4v16M16 4v16'], ['list', 'רשימת ימים', 'M4 3h16v18H4zM12 3v18M6 7h4M6 10h4M6 13h4M6 16h4M14 7h4M14 10h4M14 13h4M14 16h4']],
 };

@@ -26,6 +26,7 @@ let insertAt = null; // where the next new page goes: null is the end of the not
 async function createPage(kind, opts) {
   if (kind === 'year' && !opts) return yearSheet();
   if (kind === 'month' && !opts) return monthSheet();
+  if (kind === 'week' && !opts) return weekSheet();
   if (kind === 'list' && !opts) return listSheet();
   let made = 0;
   const make = async (o) => {
@@ -43,6 +44,20 @@ async function createPage(kind, opts) {
   if (opts && opts.twice) { const d = new Date(opts.y, opts.m + 6, 1); await make({ y: d.getFullYear(), m: d.getMonth() }); }
   pos = insertAt == null ? count : insertAt + 1; insertAt = null; sessionStorage.setItem('smudge-pos', pos);
   location.hash = (isArt(first) ? '#/s/' : '#/p/') + first.id;
+}
+// Which week to open: this week, or the next one that has no page yet.
+async function weekSheet() {
+  const now = new Date(), sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  const weeks = Array.from({ length: 9 }, (_, i) => new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + (i - 1) * 7));
+  const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const have = new Set((await store.pages()).filter((p) => p.kind === 'week').map((p) => p.data.start)), taken = (d) => have.has(key(d));
+  let pick = weeks.findIndex((d, i) => i >= 1 && !taken(d)); if (pick < 0) pick = 1; const chips = h('div', { class: 'chips' });
+  const name = (d, i) => { const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6), r = `\u2066${d.getDate()}.${d.getMonth() + 1}–${e.getDate()}.${e.getMonth() + 1}\u2069`; return i === 1 ? `השבוע · ${r}` : i === 0 ? `שבוע שעבר · ${r}` : i === 2 ? `שבוע הבא · ${r}` : r; };
+  const paint = () => chips.replaceChildren(...weeks.map((d, i) => h('button', { class: 'chip' + (i === pick ? ' on' : ''), disabled: taken(d), 'aria-pressed': String(i === pick), title: taken(d) ? 'כבר במחברת' : null, onclick: () => { pick = i; paint(); } }, taken(d) ? '✓ ' : '', name(d, i))));
+  paint();
+  sheet('איזה שבוע?', h('div', { class: 'helpers' },
+    have.size ? h('p', { class: 'muted' }, 'שבועות עם ✓ כבר נמצאים במחברת.') : null, chips,
+    h('button', { class: 'btn primary', onclick: () => { closeSheet(); createPage('week', { date: weeks[pick].getTime() }); } }, 'לפתוח את השבוע')));
 }
 // Which month to open: the current one, or the next one if the current month already has its page.
 async function monthSheet() {
@@ -270,8 +285,8 @@ async function pageView(id) {
   const wrap = h('div', { class: 'page-wrap flow book-page' }, bg, body, P.any ? (() => { P.over.className = 'page-canvas over'; return P.over; })() : null);
   const stage = h('div', { class: 'stage scroll' }, wrap);
   const room = () => { if (wrap.isConnected) avoidGlued(body, wrap, P.mask); };
-  let timer;
-  const persist = async () => { page.thumb = await plannerThumb(page, P); page.touched = Date.now(); await store.putPage(page); };
+  let timer, gone = false; // once the page is deleted nothing may save it again
+  const persist = async () => { if (gone) return; page.thumb = await plannerThumb(page, P); page.touched = Date.now(); await store.putPage(page); };
   const draw = () => renderPlanner(body, page, { onchange: () => { clearTimeout(timer); timer = setTimeout(persist, 500); }, onrender: room });
   await draw();
   // dates written ahead in a yearly plan can be pulled into the month's own page at any time
@@ -295,7 +310,7 @@ async function pageView(id) {
     h('header', { class: 'bar' },
       h('a', { class: 'bar-back', href: '#/' }, svg('M9 5l7 7-7 7', 18), 'המחברת'),
       h('span', { class: 'bar-title' }, titleOf(page)),
-      h('div', { class: 'bar-actions' }, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
+      h('div', { class: 'bar-actions' }, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { gone = true; clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
     pull, stage,
     h('a', { class: 'fab', href: '#/s/' + id }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z'), 'ליצור על העמוד')));
   ro.observe(stage); fit();
