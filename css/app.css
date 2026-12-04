@@ -66,6 +66,8 @@ p { margin: 0; }
 /* choices pencilled onto the blank page */
 .next-btn { min-height: 74px; border: 1.6px solid var(--black); border-radius: 255px 14px 225px 14px / 14px 225px 14px 255px; background: rgba(255, 253, 249, .7); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-family: var(--hand); font-size: 15px; font-weight: 600; text-align: center; }
 .next-btn:nth-child(even) { border-radius: 14px 225px 14px 255px / 255px 14px 225px 14px; }
+.next-grid.in-sheet { margin: 8px 0 4px; }
+.btn:disabled { opacity: .4; }
 .next-btn.main { background: var(--black); color: var(--paper); grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; column-gap: 8px; min-height: 60px; }
 .next-btn b { font-size: 15px; line-height: 1.1; }
 .next-btn small { font-family: var(--ui); font-size: 11.5px; font-weight: 400; line-height: 1.15; opacity: .8; padding: 0 6px; }

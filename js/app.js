@@ -22,10 +22,12 @@ const LISTS = ['ספרים לקרוא', 'סדרות וסרטים', 'רעיונו
 const isArt = (p) => p.kind === 'art';
 const titleOf = (p) => (isArt(p) ? p.title || 'עמוד יצירה' : plannerTitle(p));
 
+let insertAt = null; // where the next new page goes: null is the end of the notebook, a number is that place from the start
 async function createPage(kind, opts) {
   if (kind === 'year' && !opts) return yearSheet();
   if (kind === 'month' && !opts) return monthSheet();
   if (kind === 'list' && !opts) return listSheet();
+  let made = 0;
   const make = async (o) => {
     const page = { id: uid(), created: Date.now(), kind: kind === 'blank' ? 'art' : kind, paper: kind === 'art' ? 'plain' : 'dots' };
     if (kind === 'art') page.title = 'עמוד יצירה';
@@ -34,11 +36,12 @@ async function createPage(kind, opts) {
     if (kind === 'month') { // dates written ahead in a yearly plan arrive on the month's own page
       for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) if (mo.y === page.data.y && mo.m === page.data.m) for (const it of mo.items) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t;
     }
-    await store.putPage(page, true); return page;
+    if (insertAt == null) await store.putPage(page, true); else await store.placePage(page, insertAt + made);
+    made++; return page;
   };
   const first = await make(opts || {}), count = (await store.pages()).length;
   if (opts && opts.twice) { const d = new Date(opts.y, opts.m + 6, 1); await make({ y: d.getFullYear(), m: d.getMonth() }); }
-  pos = count; sessionStorage.setItem('smudge-pos', pos);
+  pos = insertAt == null ? count : insertAt + 1; insertAt = null; sessionStorage.setItem('smudge-pos', pos);
   location.hash = (isArt(first) ? '#/s/' : '#/p/') + first.id;
 }
 // Which month to open: the current one, or the next one if the current month already has its page.
@@ -151,7 +154,7 @@ async function home() {
     if (i === n + 1) return h('div', { class: 'leaf blank' },
       h('h2', {}, n ? 'העמוד הבא' : 'העמוד הראשון'),
       h('p', {}, n ? 'מה יהיה בו?' : 'אין נכון ולא נכון. מה יהיה בו?'),
-      h('div', { class: 'next-grid' }, ...KINDS.map((k) => h('button', { class: 'next-btn' + (k.main ? ' main' : ''), onclick: () => { if (!swiped) createPage(k.id); } }, svg(k.d), h('b', {}, k.name), h('small', {}, k.sub)))));
+      h('div', { class: 'next-grid' }, ...KINDS.map((k) => h('button', { class: 'next-btn' + (k.main ? ' main' : ''), onclick: () => { if (!swiped) { insertAt = null; createPage(k.id); } } }, svg(k.d), h('b', {}, k.name), h('small', {}, k.sub)))));
     const p = pages[i - 1], face = await pageFace(p, slot.clientWidth || 340);
     const el = h('a', { class: 'leaf', draggable: 'false', href: (isArt(p) ? '#/s/' : '#/p/') + p.id, 'aria-label': titleOf(p) + '. נגיעה פותחת את העמוד', onclick: (e) => { if (swiped) e.preventDefault(); } }, face);
     el.room = face.room; return el;
@@ -174,8 +177,24 @@ async function home() {
       : page ? h('a', { class: 'btn primary', href: (isArt(page) ? '#/s/' : '#/p/') + page.id }, isArt(page) ? 'ליצור בעמוד' : 'לכתוב בעמוד') : h('span', { class: 'muted' }, 'בוחרים על העמוד'));
     links.replaceChildren(...[
       n ? h('button', { class: 'link-btn', onclick: indexSheet }, svg('M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', 16), 'כל העמודים') : null,
-      pos === 0 ? h('button', { class: 'link-btn', onclick: () => coverSheet(() => { if (pos === 0) show(0); }) }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', 16), 'לעצב את הכריכה') : null].filter(Boolean));
+      pos === 0 ? h('button', { class: 'link-btn', onclick: () => coverSheet(() => { if (pos === 0) show(0); }) }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', 16), 'לעצב את הכריכה') : null,
+      pos <= n && n ? h('button', { class: 'link-btn', onclick: addHere }, svg('M12 5v14M5 12h14', 16), pos === 0 ? 'להוסיף עמוד בהתחלה' : 'להוסיף עמוד אחריו') : null,
+      page && n > 1 ? h('button', { class: 'link-btn', onclick: moveSheet }, svg('M8 7l-4 4 4 4M4 11h16M16 13l4 4-4 4', 16), 'להזיז את העמוד') : null].filter(Boolean));
     getCover().then((cv) => book.style.setProperty('--cover', cv.color));
+  }
+  // A new page right here: after the page on show, or first in the notebook when the cover is closed.
+  function addHere() {
+    const at = pos;
+    sheet(at === 0 ? 'עמוד חדש בהתחלה' : `עמוד חדש אחרי עמוד ${at}`, h('div', { class: 'next-grid in-sheet' }, ...KINDS.map((k) => h('button', { class: 'next-btn' + (k.main ? ' main' : ''), onclick: () => { closeSheet(); insertAt = at; createPage(k.id); } }, svg(k.d), h('b', {}, k.name), h('small', {}, k.sub)))));
+  }
+  function moveSheet() {
+    const page = pages[pos - 1], to = async (index) => { closeSheet(); await store.placePage(page, index); pos = clamp(index, 0, n - 1) + 1; sessionStorage.setItem('smudge-pos', pos); document.removeEventListener('keydown', onKey); await home(); toast(`העמוד עכשיו במקום ${pos}`); };
+    sheet('להזיז את העמוד', h('div', { class: 'helpers' },
+      h('p', { class: 'muted' }, `${titleOf(page)} נמצא עכשיו במקום ${pos} מתוך ${n}.`),
+      h('button', { class: 'btn', disabled: pos === 1, onclick: () => to(0) }, 'לתחילת המחברת'),
+      h('button', { class: 'btn', disabled: pos === 1, onclick: () => to(pos - 2) }, 'מקום אחד לכיוון ההתחלה'),
+      h('button', { class: 'btn', disabled: pos === n, onclick: () => to(pos) }, 'מקום אחד לכיוון הסוף'),
+      h('button', { class: 'btn', disabled: pos === n, onclick: () => to(n - 1) }, 'לסוף המחברת')));
   }
   function go(d) { const np = clamp(pos + d, 0, n + 1); if (np === pos) return; pos = np; show(d); }
   function jump(i) { closeSheet(); const d = i - pos; if (!d) return; pos = i; show(d > 0 ? 1 : -1); }

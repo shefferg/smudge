@@ -43,6 +43,13 @@ export const store = {
       if (!order.includes(p.id)) { order.push(p.id); await this.setMeta('order', order); }
     }
   },
+  // Put a page at a given place in the notebook (0 is the first page). Also used to move one.
+  async placePage(p, index) {
+    await run('pages', 'readwrite', (s) => s.put(p));
+    const ids = (await this.pages()).map((x) => x.id).filter((id) => id !== p.id);
+    ids.splice(Math.max(0, Math.min(ids.length, index)), 0, p.id);
+    await this.setMeta('order', ids);
+  },
   async delPage(id) {
     await run('pages', 'readwrite', (s) => s.delete(id));
     const order = ((await this.meta('order')) || []).filter((x) => x !== id);
