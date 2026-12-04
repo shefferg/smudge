@@ -324,8 +324,8 @@ async function pageView(id) {
     const spot = (sizes) => { for (const [w, hh] of sizes) for (let y = 2; y <= 27 - hh; y++) for (const x of [0, 10]) if (x + w <= 19 && !d.blocks.some((b) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + hh)) return { x, y, w, h: hh }; return { x: 0, y: 3, w: sizes[0][0], h: sizes[0][1] }; };
     const put = async (b) => { closeSheet(); d.blocks.push(b); editing.sel = d.blocks.length - 1; await draw(); persist(); };
     sheet('חלק חדש בעמוד', h('div', { class: 'helpers' },
-      h('button', { class: 'btn', onclick: async () => { closeSheet(); const t = await ask('שם הרשימה', { placeholder: 'למשל: לקנות, רעיונות, תודות', ok: 'להוסיף לעמוד' }); if (t) put({ t: 'box', ...spot([[9, 6], [9, 4], [9, 3]]), list: 'x:' + uid(), title: t, frame: 'box' }); } }, 'רשימה משלי'),
-      h('button', { class: 'btn', onclick: () => put({ t: 'free', ...spot([[9, 6], [9, 4], [9, 3]]), frame: 'box' }) }, 'מסגרת ריקה, מקום ליצירה'),
+      h('button', { class: 'btn', onclick: async () => { closeSheet(); const t = await ask('שם הרשימה', { placeholder: 'למשל: לקנות, רעיונות, תודות', ok: 'להוסיף לעמוד' }); if (t) put({ t: 'box', ...spot([[9, 6], [9, 4], [9, 3], [9, 2]]), list: 'x:' + uid(), title: t, frame: 'box' }); } }, 'רשימה משלי'),
+      h('button', { class: 'btn', onclick: () => put({ t: 'free', ...spot([[9, 6], [9, 4], [9, 3], [9, 2]]), frame: 'box' }) }, 'מסגרת ריקה, מקום ליצירה'),
       page.kind === 'list' || d.blocks.some((b) => b.t === 'habits') ? null : h('button', { class: 'btn', onclick: () => put({ t: 'habits', ...spot([[19, 3], [9, 3]]) }) }, 'מעקב הרגלים שבועי'),
       page.kind !== 'day' || d.blocks.some((b) => b.t === 'hours') ? null : h('button', { class: 'btn', onclick: () => put({ t: 'hours', ...spot([[9, 16]]) }) }, 'היום לפי שעות'),
       h('p', { class: 'muted' }, 'החלק נכנס למקום פנוי בעמוד, ואז גוררים אותו ומותחים מהפינה.')));
