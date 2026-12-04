@@ -2,7 +2,7 @@
 // tools for the current layer at the bottom.
 import { h, svg, sheet, closeSheet, ask, toast, confirmSheet } from './ui.js';
 import { store } from './store.js';
-import { Engine, TOOLS } from './engine.js';
+import { Engine, TOOLS, toolSample, colorDab } from './engine.js';
 import { PALETTES, INK, STENCILS, stencilThumb, STAMPS, stampThumb, getPapers, TEXT_STYLES, W, H } from './assets.js';
 import { renderPlanner, plannerTitle } from './planner.js';
 
@@ -22,7 +22,8 @@ export async function openStudio(root, page, { onExit }) {
   let palette = (await store.meta('palette')) || 0;
   const canvas = h('canvas', { class: 'page-canvas', 'aria-label': 'העמוד' });
   const ghost = h('div', { class: 'ghost' });
-  const wrap = h('div', { class: 'page-wrap' }, canvas, ghost);
+  const layerRow = h('div', { class: 'layers', role: 'tablist', 'aria-label': 'שכבות' });
+  const wrap = h('div', { class: 'page-wrap book-page' }, layerRow, canvas, ghost);
   const stage = h('div', { class: 'stage' }, wrap);
   const eng = new Engine(canvas, { paper: page.paper || 'plain' });
   await eng.load((i) => store.blob(`${page.id}:L${i}`));
@@ -37,7 +38,7 @@ export async function openStudio(root, page, { onExit }) {
   let timer, saving = Promise.resolve();
   const save = () => (saving = saving.then(async () => {
     const n = await eng.save((i, blob) => store.putBlob(`${page.id}:L${i}`, blob));
-    if (n) { page.thumb = eng.flat(0.3).toDataURL('image/jpeg', 0.82); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
+    if (n) { page.thumb = eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
   }));
   eng.onchange = () => { clearTimeout(timer); timer = setTimeout(save, 700); paintBar(); };
   eng.onpiece = () => paintTray();
@@ -54,7 +55,6 @@ export async function openStudio(root, page, { onExit }) {
       h('button', { class: 'icon-btn', 'aria-label': 'עוזרים ואפשרויות', onclick: helpers }, svg('M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0M16 5v4M10 10v4M18 15v4'))));
 
   // ---- layers ----
-  const layerRow = h('div', { class: 'layers', role: 'tablist', 'aria-label': 'שכבות' });
   const paintLayers = () => layerRow.replaceChildren(...LAYERS.map((l, i) => h('button', {
     class: 'layer' + (i === eng.active ? ' on' : '') + (eng.vis[i] ? '' : ' hidden'), role: 'tab', 'aria-selected': String(i === eng.active),
     title: i === eng.active ? 'נגיעה נוספת מסתירה או מציגה את השכבה' : l.sub,
@@ -80,10 +80,10 @@ export async function openStudio(root, page, { onExit }) {
     });
     document.body.append(input); input.click(); setTimeout(() => input.remove(), 60000);
   }
+  const SAMPLE_COLOR = { roller: '#35B8B0', flat: '#D83A6E', water: '#4F8FD0', sponge: '#E9A23A', splatter: INK, liner: INK, bold: INK, brushpen: INK, pencil: '#55514B', pastel: '#E86A4A' };
   const sample = (id) => {
-    const s = h('span', { class: 'tool-sample s-' + id.replace(':', '-') });
-    if (id.startsWith('text:')) s.textContent = { hand: 'שלום', stamp: 'אבג', cut: 'היום', sticker: 'תודה', type: 'אבגד' }[id.slice(5)];
-    return s;
+    if (id.startsWith('text:')) return h('span', { class: 'tool-sample s-' + id.replace(':', '-') }, { hand: 'שלום', stamp: 'אבג', cut: 'היום', sticker: 'תודה', type: 'אבגד' }[id.slice(5)]);
+    return h('img', { class: 'tool-img', alt: '', src: toolSample(id, SAMPLE_COLOR[id] || '#35B8B0') });
   };
   const toolName = (id) => (id.startsWith('text:') ? TEXT_STYLES.find((s) => s.id === id.slice(5)).name : TOOLS[id].name);
   function paintTray() {
@@ -114,7 +114,7 @@ export async function openStudio(root, page, { onExit }) {
     const usesColor = (t.kind === 'brush' && !t.fixed) || t.kind === 'stamp' || t.kind === 'text';
     if (usesColor) {
       const cols = [...PALETTES[palette].colors, INK, '#FFFDF9'];
-      last.push(h('div', { class: 'colors' }, ...cols.map((c) => h('button', { class: 'dot' + (eng.color === c ? ' on' : ''), 'aria-label': 'צבע ' + c, style: { background: c }, onclick: () => { eng.color = c; paintTray(); } })),
+      last.push(h('div', { class: 'colors' }, ...cols.map((c) => h('button', { class: 'dot dab' + (eng.color === c ? ' on' : ''), 'aria-label': 'צבע ' + c, style: { backgroundImage: `url(${colorDab(c)})` }, onclick: () => { eng.color = c; paintTray(); } })),
         h('label', { class: 'dot custom', title: 'צבע משלי' }, h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(eng.color) ? eng.color : '#35B8B0', 'aria-label': 'צבע משלי', oninput: (e) => { eng.color = e.target.value; } })),
         h('button', { class: 'palette-btn', title: 'צבעים שהולכים יחד', onclick: () => { palette = (palette + 1) % PALETTES.length; store.setMeta('palette', palette); eng.color = PALETTES[palette].colors[0]; paintTray(); toast('פלטה: ' + PALETTES[palette].name); } }, 'פלטה אחרת')));
     }
@@ -138,12 +138,12 @@ export async function openStudio(root, page, { onExit }) {
 
   // ---- layout ----
   function fit() {
-    const r = stage.getBoundingClientRect(), k = Math.min((r.width - 16) / W, (r.height - 16) / H);
+    const r = stage.getBoundingClientRect(), k = Math.min((r.width - 28) / W, (r.height - 74) / H); // room for the tabs above the page
     if (k <= 0) return;
     wrap.style.width = Math.floor(W * k) + 'px'; wrap.style.height = Math.floor(H * k) + 'px'; ghost.style.fontSize = (W * k) / 36 + 'px';
   }
   const ro = new ResizeObserver(fit);
-  root.replaceChildren(h('div', { class: 'studio' }, bar, layerRow, stage, tray));
+  root.replaceChildren(h('div', { class: 'studio' }, bar, stage, tray));
   ro.observe(stage); fit(); paintLayers(); paintTray(); paintBar();
   return { eng, flush: () => { clearTimeout(timer); return save(); }, destroy: async () => { ro.disconnect(); clearTimeout(timer); await save(); } };
 }

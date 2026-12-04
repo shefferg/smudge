@@ -1,5 +1,7 @@
 // Materials: palettes, papers, stencils and stamps. Everything is drawn in code,
 // so there are no image files to download and nothing here is copied artwork.
+import { knock } from './textures.js';
+
 export const W = 1000, H = 1400;
 export const mk = (w = W, h = H) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
@@ -13,6 +15,12 @@ export const PALETTES = [
   { name: 'פסטל', colors: ['#F4B6C6', '#C9B8E6', '#A9CBE8', '#B9E0D2', '#F7E3A1', '#8A7CA8'] },
 ];
 export const INK = '#1E1D1C';
+// Lighten (d > 0) or darken (d < 0) a #rrggbb colour.
+export function shade(hex, d) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex); if (!m) return hex;
+  const n = parseInt(m[1], 16), f = (v) => Math.max(0, Math.min(255, Math.round(d < 0 ? v * (1 + d) : v + (255 - v) * d)));
+  return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
 export const PAPER_BG = { plain: '#FFFDF9', dots: '#FFFDF9', kraft: '#C9A77A', black: '#1F1E24' };
 
 // ---------- page paper ----------
@@ -31,7 +39,13 @@ export function pagePaper(kind = 'plain') {
 
 // ---------- collage papers (tiles) ----------
 const HEB = 'אבגדהוזחטיכלמנסעפצקרשת';
-function tile(fn, s = 320) { const c = mk(s, s), x = c.getContext('2d'); fn(x, s); return c; }
+function tile(fn, s = 320) {
+  const c = mk(s, s), x = c.getContext('2d'); fn(x, s);
+  // no paper is perfectly even: a little mottling and a few fibres on every sheet
+  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '60,45,30'},${rnd(0.02, 0.07)})`; x.fillRect(rnd(s), rnd(s), rnd(1, 3), rnd(1, 3)); }
+  for (let i = 0; i < 26; i++) { x.strokeStyle = `rgba(90,70,50,${rnd(0.05, 0.12)})`; x.lineWidth = 0.7; const px = rnd(s), py = rnd(s), a = rnd(6.28), l = rnd(6, 18); x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke(); }
+  return c;
+}
 function fibres(x, s, n, light, dark) {
   for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? light : dark},${rnd(0.05, 0.14)})`; x.fillRect(rnd(s), rnd(s), rnd(2, 18), 1); }
 }
@@ -161,11 +175,15 @@ export function stampCanvas(stamp, size, color) {
   x.fillStyle = color; x.strokeStyle = color; x.lineCap = 'round'; x.lineJoin = 'round';
   if (stamp.fill) x.fill(new Path2D(stamp.fill), 'evenodd');
   if (stamp.stroke) { x.lineWidth = stamp.w || 4; x.stroke(new Path2D(stamp.stroke)); }
-  // an ink pad never prints evenly: knock out specks and thin patches
-  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-out';
-  const n = Math.round(c.width * c.height / 55);
-  for (let i = 0; i < n; i++) { x.globalAlpha = rnd(0.25, 1); const r = rnd(0.6, 2.2); x.fillRect(rnd(c.width), rnd(c.height), r, r); }
-  for (let i = 0; i < 5; i++) { x.globalAlpha = rnd(0.15, 0.4); x.beginPath(); x.ellipse(rnd(c.width), rnd(c.height), rnd(size * 0.06, size * 0.2), rnd(size * 0.03, size * 0.08), rnd(3), 0, 7); x.fill(); }
+  // An ink pad never prints evenly: the ink breaks up on the paper tooth, one side
+  // gets less pressure, and a few patches barely touch.
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  knock(x, 'inkpad', Math.floor(rnd(500)), Math.floor(rnd(500)));
+  x.globalCompositeOperation = 'destination-out';
+  const ang = rnd(6.283), g = x.createLinearGradient(c.width / 2 - Math.cos(ang) * size / 2, c.height / 2 - Math.sin(ang) * size / 2, c.width / 2 + Math.cos(ang) * size / 2, c.height / 2 + Math.sin(ang) * size / 2);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.55, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${rnd(0.15, 0.45)})`);
+  x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
+  for (let i = 0; i < 4; i++) { x.globalAlpha = rnd(0.15, 0.4); x.beginPath(); x.ellipse(rnd(c.width), rnd(c.height), rnd(size * 0.06, size * 0.2), rnd(size * 0.03, size * 0.08), rnd(3), 0, 7); x.fill(); }
   return c;
 }
 export function stampThumb(stamp, size = 44) {

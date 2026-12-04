@@ -1,6 +1,7 @@
 // The creation page engine: five layers on a fixed-size page, a stroke buffer,
 // and tools that try to behave like the real materials.
-import { W, H, mk, INK, pagePaper, getStencil, getPapers, STAMPS, stampCanvas, TEXT_STYLES, textCanvas } from './assets.js';
+import { W, H, mk, INK, pagePaper, getStencil, getPapers, STAMPS, stampCanvas, TEXT_STYLES, textCanvas, shade } from './assets.js';
+import { knock, grainOver, field } from './textures.js';
 
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -8,22 +9,30 @@ const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 const TAPE = 54; // masking-tape frame width, in page units
 
 // ---- brushes: each draws one segment a -> b into the stroke buffer ----
-// A roller or a flat brush is a row of narrow lanes. Each lane runs dry now and
-// then, which gives the streaks and gaps of real paint.
-function lanes({ lane, gap, edge, jitter = 0 }) {
+// A roller or a flat brush is a row of narrow lanes. Each lane carries a slightly
+// different tone, starts a little late at the edges, and runs dry now and then.
+function lanes({ lane, gap, edge, jitter = 0, tone = 0.07 }) {
   return {
-    init: () => ({ lanes: null }),
+    init: () => ({ lanes: null, cols: null, col: null }),
     seg(c, a, b, st, e) {
       const d = dist(a, b); if (d < 0.5) return;
       const w = e.w, n = Math.max(5, Math.round(w / lane)), lw = w / n;
-      if (!st.lanes || st.lanes.length !== n) st.lanes = Array.from({ length: n }, () => ({ on: Math.random() > gap, t: rnd(10, 140), a: 1 - rnd(jitter) }));
-      c.save(); c.translate(a.x, a.y); c.rotate(Math.atan2(b.y - a.y, b.x - a.x)); c.fillStyle = e.color;
+      if (st.col !== e.color) { st.col = e.color; st.cols = [e.color, shade(e.color, -tone), shade(e.color, tone * 0.8), shade(e.color, -tone * 0.45)]; }
+      if (!st.lanes || st.lanes.length !== n) {
+        let tone0 = 0;
+        st.lanes = Array.from({ length: n }, (_, i) => {
+          const side = Math.abs(i - (n - 1) / 2) / (n / 2);
+          if (Math.random() > 0.62) tone0 = Math.floor(rnd(4)); // neighbouring bristles share a tone, which reads as streaks
+          return { on: false, t: rnd(0, 5 + w * 0.4 * side * side), a: 1 - rnd(jitter), c: tone0 };
+        });
+      }
+      c.save(); c.translate(a.x, a.y); c.rotate(Math.atan2(b.y - a.y, b.x - a.x));
       for (let i = 0; i < n; i++) {
         const L = st.lanes[i], side = Math.abs(i - (n - 1) / 2) / (n / 2), g = gap + edge * side * side * side;
         let x = 0;
         while (x < d) {
           const run = Math.min(L.t, d - x);
-          if (L.on) { c.globalAlpha = L.a; c.fillRect(x - 0.6, -w / 2 + i * lw - 0.35, run + 1.2, lw + 0.7); }
+          if (L.on) { c.globalAlpha = L.a; c.fillStyle = st.cols[L.c]; c.fillRect(x - 0.6, -w / 2 + i * lw - 0.35, run + 1.2, lw + 0.7); }
           x += run; L.t -= run;
           if (L.t <= 0) {
             L.on = L.on ? Math.random() > g : true; L.t = L.on ? rnd(40, 260) : rnd(4, 22 + 40 * side); L.a = 1 - rnd(jitter);
@@ -39,37 +48,164 @@ function lanes({ lane, gap, edge, jitter = 0 }) {
 const blobCache = new Map();
 function softBlob(color) {
   if (!blobCache.has(color)) {
-    const c = mk(128, 128), x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
-    g.addColorStop(0, color); g.addColorStop(0.75, color); g.addColorStop(1, 'rgba(0,0,0,0)');
-    x.fillStyle = g; x.globalAlpha = 1; x.fillRect(0, 0, 128, 128);
-    x.globalCompositeOperation = 'destination-in';
-    const f = x.createRadialGradient(64, 64, 30, 64, 64, 64); f.addColorStop(0, 'rgba(0,0,0,1)'); f.addColorStop(1, 'rgba(0,0,0,0)');
-    x.fillStyle = f; x.fillRect(0, 0, 128, 128);
-    blobCache.set(color, c);
+    const c = mk(128, 128), x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 26, 64, 64, 64);
+    g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, 128, 128);
+    blobCache.set(color, c); if (blobCache.size > 40) blobCache.delete(blobCache.keys().next().value);
   }
   return blobCache.get(color);
+}
+// A sea sponge leaves clusters of pores, never round dots.
+const spongeMasks = [];
+function spongeMask(i) {
+  if (!spongeMasks[i]) {
+    const c = mk(120, 120), x = c.getContext('2d'); x.fillStyle = '#fff';
+    for (let k = 0; k < 95; k++) { const r = 52 * Math.pow(Math.random(), 0.7), t = rnd(6.283), s = rnd(1.5, 6.5); x.globalAlpha = rnd(0.5, 1); x.beginPath(); x.ellipse(60 + Math.cos(t) * r, 60 + Math.sin(t) * r, s, s * rnd(0.6, 1.3), rnd(3), 0, 7); x.fill(); }
+    x.globalCompositeOperation = 'destination-out'; x.globalAlpha = 1;
+    for (let k = 0; k < 42; k++) { x.beginPath(); x.arc(rnd(120), rnd(120), rnd(1.5, 5), 0, 7); x.fill(); }
+    spongeMasks[i] = c;
+  }
+  return spongeMasks[i];
+}
+const tintCache = new Map();
+function tinted(mask, key, color) {
+  const k = key + color;
+  if (!tintCache.has(k)) {
+    const c = mk(mask.width, mask.height), x = c.getContext('2d'); x.drawImage(mask, 0, 0);
+    x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
+    tintCache.set(k, c); if (tintCache.size > 60) tintCache.delete(tintCache.keys().next().value);
+  }
+  return tintCache.get(k);
 }
 function along(a, b, step, fn) { const d = dist(a, b), n = Math.max(1, Math.round(d / step)); for (let i = 1; i <= n; i++) fn(lerp(a.x, b.x, i / n), lerp(a.y, b.y, i / n)); }
 const line = (c, a, b, w, color, alpha = 1) => { c.globalAlpha = alpha; c.strokeStyle = color; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.globalAlpha = 1; };
 
 const BR = {
-  water: { init: () => ({}), seg(c, a, b, st, e) { const img = softBlob(e.color); c.globalAlpha = 0.07; along(a, b, Math.max(2, e.w * 0.12), (x, y) => { const r = e.w * rnd(0.85, 1.2); c.drawImage(img, x - r + rnd(-3, 3), y - r + rnd(-3, 3), r * 2, r * 2); }); c.globalAlpha = 1; } },
-  sponge: { init: () => ({}), seg(c, a, b, st, e) { c.fillStyle = e.color; along(a, b, Math.max(3, e.w * 0.3), (x, y) => { for (let k = 0; k < 16; k++) { const r = e.w * Math.sqrt(Math.random()), t = rnd(6.283); c.globalAlpha = rnd(0.25, 0.8); c.beginPath(); c.arc(x + Math.cos(t) * r, y + Math.sin(t) * r, rnd(0.8, 3.6), 0, 7); c.fill(); } }); c.globalAlpha = 1; } },
-  splatter: { init: () => ({}), seg(c, a, b, st, e) { c.fillStyle = e.color; along(a, b, 14, (x, y) => { for (let k = 0; k < 3; k++) { const r = e.w * 2.4 * Math.random(), t = rnd(6.283); c.beginPath(); c.arc(x + Math.cos(t) * r, y + Math.sin(t) * r, 1 + Math.pow(Math.random(), 4) * e.w * 0.3, 0, 7); c.fill(); } }); } },
-  pen: { init: () => ({}), seg(c, a, b, st, e) { line(c, a, b, e.w, e.color); } },
-  brushpen: { init: () => ({ w: null }), seg(c, a, b, st, e) { const target = Math.max(e.w * 0.22, Math.min(e.w * 1.25, e.w * (1.35 - dist(a, b) / 26))); st.w = st.w == null ? e.w * 0.4 : lerp(st.w, target, 0.28); line(c, a, b, st.w, e.color); } },
-  pencil: { init: () => ({}), seg(c, a, b, st, e) { for (let k = 0; k < 3; k++) { const j = e.w * 0.35; line(c, { x: a.x + rnd(-j, j), y: a.y + rnd(-j, j) }, { x: b.x + rnd(-j, j), y: b.y + rnd(-j, j) }, Math.max(1, e.w * 0.35), e.color, 0.38); } } },
-  pastel: { init: () => ({}), seg(c, a, b, st, e) { c.fillStyle = e.color; along(a, b, Math.max(2, e.w * 0.18), (x, y) => { for (let k = 0; k < 14; k++) { c.globalAlpha = rnd(0.3, 0.75); c.fillRect(x + rnd(-e.w / 2, e.w / 2), y + rnd(-e.w / 2, e.w / 2), rnd(1.4, 3.4), rnd(1.4, 3.4)); } }); c.globalAlpha = 1; } },
+  water: { init: () => ({}), seg(c, a, b, st, e) { const img = softBlob(e.color); c.globalAlpha = 0.09; along(a, b, Math.max(2, e.w * 0.12), (x, y) => { const r = e.w * rnd(0.8, 1.25); c.drawImage(img, x - r + rnd(-4, 4), y - r + rnd(-4, 4), r * 2, r * 2); }); c.globalAlpha = 1; } },
+  sponge: { init: () => ({}), seg(c, a, b, st, e) { along(a, b, Math.max(4, e.w * 0.45), (x, y) => { const i = Math.floor(rnd(3)), img = tinted(spongeMask(i), 'sp' + i, e.color), s = (e.w * 2.1 / 120) * rnd(0.8, 1.15); c.save(); c.translate(x + rnd(-e.w * 0.15, e.w * 0.15), y + rnd(-e.w * 0.15, e.w * 0.15)); c.rotate(rnd(6.283)); c.globalAlpha = rnd(0.55, 0.95); c.drawImage(img, -60 * s, -60 * s, 120 * s, 120 * s); c.restore(); }); } },
+  splatter: { init: () => ({}), seg(c, a, b, st, e) {
+    c.fillStyle = e.color;
+    along(a, b, 14, (x, y) => { for (let k = 0; k < 3; k++) {
+      const far = e.w * 2.6 * Math.random(), t = rnd(6.283), px = x + Math.cos(t) * far, py = y + Math.sin(t) * far, r = 1 + Math.pow(Math.random(), 5) * e.w * 0.5;
+      c.beginPath(); c.ellipse(px, py, r * rnd(1, 1.7), r, t, 0, 7); c.fill(); // drops stretch away from the brush
+      if (r > 4) for (let j = 0; j < 3; j++) { const d2 = r * rnd(1.6, 3.4), t2 = t + rnd(-0.7, 0.7); c.beginPath(); c.arc(px + Math.cos(t2) * d2, py + Math.sin(t2) * d2, rnd(0.6, r * 0.28), 0, 7); c.fill(); }
+    } });
+  } },
+  pen: { init: () => ({}), seg(c, a, b, st, e) { line(c, a, b, e.w * rnd(0.9, 1.1), e.color); } },
+  brushpen: { init: () => ({ w: null }), seg(c, a, b, st, e) { const target = Math.max(e.w * 0.18, Math.min(e.w * 1.25, e.w * (1.35 - dist(a, b) / 26))); st.w = st.w == null ? e.w * 0.3 : lerp(st.w, target, 0.28); line(c, a, b, st.w, e.color); } },
+  pencil: { init: () => ({}), seg(c, a, b, st, e) { line(c, a, b, e.w, e.color, 0.82); const j = e.w * 0.3; line(c, { x: a.x + rnd(-j, j), y: a.y + rnd(-j, j) }, { x: b.x + rnd(-j, j), y: b.y + rnd(-j, j) }, e.w * 0.5, e.color, 0.4); } },
+  pastel: { init: () => ({}), seg(c, a, b, st, e) { const j = e.w * 0.09; line(c, a, b, e.w, e.color); line(c, { x: a.x + rnd(-j, j), y: a.y + rnd(-j, j) }, { x: b.x + rnd(-j, j), y: b.y + rnd(-j, j) }, e.w * rnd(0.9, 1.08), e.color); } },
 };
 
+// Watercolour dries. While wet it is a soft cloud; when the stroke ends the wash
+// takes a wobbly, crisp outline, pigment gathers in a darker rim along the edge,
+// and the inside settles unevenly into the paper grain.
+function toRGB(col) {
+  let m = /^#?([0-9a-f]{6})$/i.exec(col); if (m) { const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+  m = /rgba?\((\d+)\D+(\d+)\D+(\d+)/.exec(col); return m ? [+m[1], +m[2], +m[3]] : [60, 60, 60];
+}
+const scratch = new Map();
+function sc(w, h) { const k = `${w}x${h}`; if (!scratch.has(k)) { if (scratch.size > 6) scratch.clear(); scratch.set(k, mk(w, h)); } return scratch.get(k); }
+function washInto(lx, buf, color, box) {
+  const x0 = Math.max(0, Math.floor(box.x0)), y0 = Math.max(0, Math.floor(box.y0)), x1 = Math.min(buf.width, Math.ceil(box.x1)), y1 = Math.min(buf.height, Math.ceil(box.y1));
+  const bw = x1 - x0, bh = y1 - y0; if (bw <= 0 || bh <= 0) return;
+  const img = buf.getContext('2d').getImageData(x0, y0, bw, bh), d = img.data, mid = field('mid'), fine = field('fine');
+  const [r, g, b] = toRGB(color), [dr, dg, db] = toRGB(shade(color, -0.34)), ox = Math.floor(rnd(512)), oy = Math.floor(rnd(512));
+  for (let y = 0; y < bh; y++) {
+    const ty = ((y0 + y + oy) & 511) * 512;
+    for (let x = 0; x < bw; x++) {
+      const i = (y * bw + x) * 4, a = d[i + 3] / 255;
+      if (a < 0.02) { d[i + 3] = 0; continue; }
+      const tx = (x0 + x + ox) & 511, m = mid[ty + tx], n = fine[ty + tx];
+      const t = 0.4 + (m - 0.5) * 0.34;                       // the edge wanders with the paper
+      let body = (a - t + 0.03) / 0.06; if (body <= 0) { d[i + 3] = 0; continue; } if (body > 1) body = 1;
+      let inner = (a - t - 0.02) / 0.2; inner = inner < 0 ? 0 : inner > 1 ? 1 : inner;
+      const rim = (1 - inner) * (1 - inner);                  // strongest right at the edge
+      const dens = 0.36 + 0.22 * m + (n > 0.6 ? -0.07 : 0.03) + rim * 0.34; // pooling, granulation, rim
+      const k = rim * 0.6;
+      d[i] = r + (dr - r) * k; d[i + 1] = g + (dg - g) * k; d[i + 2] = b + (db - b) * k; d[i + 3] = Math.round(255 * body * (dens > 0.95 ? 0.95 : dens));
+    }
+  }
+  const s = sc(bw, bh), sx = s.getContext('2d'); sx.putImageData(img, 0, 0);
+  lx.drawImage(s, 0, 0, bw, bh, x0, y0, bw, bh);
+}
+
+// ---- paper, tape and wiping, usable on any canvas ----
+function paperPattern(c, paperId) {
+  const paper = getPapers().find((p) => p.id === paperId) || getPapers()[0], pat = c.createPattern(paper.tile, 'repeat');
+  try { pat.setTransform(new DOMMatrix().translate(rnd(300), rnd(300)).rotate(rnd(-8, 8))); } catch (err) { /* older browsers: untransformed pattern */ }
+  return pat;
+}
+function curl(c, path, box) { // a faint light-to-shadow sweep, as if the piece is not perfectly flat
+  c.save(); c.clip(path); const g = c.createLinearGradient(box.x0, box.y0, box.x1, box.y1);
+  g.addColorStop(0, 'rgba(255,255,255,.16)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(40,30,20,.13)');
+  c.fillStyle = g; c.fillRect(box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0); c.restore();
+}
+export function drawPaper(c, pts, torn, paperId) {
+  let poly = pts;
+  const box = pts.reduce((b, p) => ({ x0: Math.min(b.x0, p.x), y0: Math.min(b.y0, p.y), x1: Math.max(b.x1, p.x), y1: Math.max(b.y1, p.y) }), { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 });
+  const path = new Path2D();
+  if (torn) {
+    poly = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length], n = Math.max(1, Math.round(dist(a, b) / 6));
+      for (let k = 0; k < n; k++) poly.push({ x: lerp(a.x, b.x, k / n) + rnd(-2.4, 2.4), y: lerp(a.y, b.y, k / n) + rnd(-2.4, 2.4) });
+    }
+    poly.forEach((p, i) => path[i ? 'lineTo' : 'moveTo'](p.x, p.y));
+    // the torn white core shows unevenly around the printed face
+    const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2, core = new Path2D();
+    let wide = rnd(2, 6);
+    poly.forEach((p, i) => { const d = Math.hypot(p.x - cx, p.y - cy) || 1; wide = Math.max(1, Math.min(9, wide + rnd(-1.4, 1.4))); core[i ? 'lineTo' : 'moveTo'](p.x + ((p.x - cx) / d) * wide, p.y + ((p.y - cy) / d) * wide); });
+    core.closePath();
+    c.save(); c.shadowColor = 'rgba(40,30,20,.32)'; c.shadowBlur = 9; c.shadowOffsetY = 3; c.fillStyle = '#FBF8F1'; c.fill(core); c.restore();
+    c.save(); c.strokeStyle = 'rgba(251,248,241,.75)'; c.lineWidth = 1;
+    for (let i = 0; i < poly.length; i += 3) { const p = poly[i], d = Math.hypot(p.x - cx, p.y - cy) || 1, l = rnd(4, 11); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x + ((p.x - cx) / d) * l + rnd(-2, 2), p.y + ((p.y - cy) / d) * l + rnd(-2, 2)); c.stroke(); }
+    c.restore();
+  } else { // scissors: a smooth curve through the midpoints
+    const m = (i) => ({ x: (poly[i].x + poly[(i + 1) % poly.length].x) / 2, y: (poly[i].y + poly[(i + 1) % poly.length].y) / 2 });
+    const s0 = m(poly.length - 1); path.moveTo(s0.x, s0.y);
+    for (let i = 0; i < poly.length; i++) { const q = m(i); path.quadraticCurveTo(poly[i].x, poly[i].y, q.x, q.y); }
+    c.save(); c.shadowColor = 'rgba(40,30,20,.32)'; c.shadowBlur = 8; c.shadowOffsetY = 3; c.fillStyle = '#FBF8F1'; c.fill(path); c.restore();
+  }
+  path.closePath();
+  c.save(); c.fillStyle = paperPattern(c, paperId); c.fill(path);
+  if (!torn) { c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1.5; c.stroke(path); }
+  c.restore();
+  curl(c, path, box);
+}
+export function drawTape(c, a, b, w, paperId) {
+  const len = dist(a, b);
+  c.save(); c.translate(a.x, a.y); c.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+  const path = new Path2D(); path.moveTo(rnd(-3, 3), -w / 2); path.lineTo(len + rnd(-3, 3), -w / 2);
+  for (let i = 1; i <= 5; i++) path.lineTo(len + (i % 2 ? 5 : -2) + rnd(-2, 2), -w / 2 + (w * i) / 5);
+  path.lineTo(rnd(-3, 3), w / 2);
+  for (let i = 4; i >= 1; i--) path.lineTo((i % 2 ? -5 : 2) + rnd(-2, 2), -w / 2 + (w * i) / 5);
+  path.closePath();
+  c.save(); c.shadowColor = 'rgba(40,30,20,.24)'; c.shadowBlur = 5; c.shadowOffsetY = 2; c.globalAlpha = 0.86; c.fillStyle = paperPattern(c, paperId); c.fill(path); c.restore();
+  c.save(); c.clip(path); // rice-paper fibres and a soft sheen along the top edge
+  c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 0.8;
+  for (let i = 0; i < len / 9; i++) { const x = rnd(len), y = rnd(-w / 2, w / 2), l = rnd(8, 30); c.beginPath(); c.moveTo(x, y); c.lineTo(x + l, y + rnd(-1.5, 1.5)); c.stroke(); }
+  const g = c.createLinearGradient(0, -w / 2, 0, w / 2); g.addColorStop(0, 'rgba(255,255,255,.2)'); g.addColorStop(0.3, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(40,30,20,.08)');
+  c.fillStyle = g; c.fillRect(-8, -w / 2, len + 16, w); c.restore();
+  c.restore();
+}
+function eraseSeg(c, a, b, w) {
+  c.save(); c.globalCompositeOperation = 'destination-out';
+  line(c, a, b, w * 0.7, '#000', 0.9);
+  along(a, b, Math.max(3, w * 0.3), (x, y) => { for (let k = 0; k < 10; k++) { const r = w * 0.62 * Math.sqrt(Math.random()), t = rnd(6.283); c.globalAlpha = rnd(0.3, 0.9); c.beginPath(); c.arc(x + Math.cos(t) * r, y + Math.sin(t) * r, rnd(1, 4), 0, 7); c.fill(); } });
+  c.restore();
+}
+
 // id -> tool. size: [min, max, default] in page units. kind decides how the pointer is used.
+// tex: the texture knocked out of the stroke while it is drawn. finish: what happens when it "dries".
 export const TOOLS = {
-  roller: { name: 'רולר', kind: 'brush', size: [30, 170, 90], smooth: 0.5, ...lanes({ lane: 4, gap: 0.14, edge: 0.55 }) },
-  flat: { name: 'מכחול רחב', kind: 'brush', size: [14, 110, 46], smooth: 0.5, ...lanes({ lane: 2.4, gap: 0.04, edge: 0.3, jitter: 0.3 }) },
-  water: { name: 'צבעי מים', kind: 'brush', size: [20, 130, 60], smooth: 0.5, alpha: 0.62, ...BR.water },
-  sponge: { name: 'ספוג', kind: 'brush', size: [12, 90, 38], smooth: 1, alpha: 0.9, ...BR.sponge },
+  roller: { name: 'רולר', kind: 'brush', size: [30, 170, 90], smooth: 0.5, tex: 'dry1', ...lanes({ lane: 3.4, gap: 0.05, edge: 0.55 }) },
+  flat: { name: 'מכחול רחב', kind: 'brush', size: [14, 110, 46], smooth: 0.5, ...lanes({ lane: 2, gap: 0.035, edge: 0.32, jitter: 0.28, tone: 0.1 }) },
+  water: { name: 'צבעי מים', kind: 'brush', size: [20, 130, 60], smooth: 0.5, alpha: 0.5, finish: 'wash', ...BR.water },
+  sponge: { name: 'ספוג', kind: 'brush', size: [12, 90, 38], smooth: 1, alpha: 0.92, ...BR.sponge },
   splatter: { name: 'התזה', kind: 'brush', size: [6, 40, 16], smooth: 1, ...BR.splatter },
-  gesso: { name: 'ג׳סו לבן', kind: 'brush', size: [30, 170, 90], smooth: 0.5, alpha: 0.9, fixed: '#FFFDF9', ...lanes({ lane: 4, gap: 0.2, edge: 0.6 }) },
+  gesso: { name: 'ג׳סו לבן', kind: 'brush', size: [30, 170, 90], smooth: 0.5, alpha: 0.88, fixed: '#FFFDF9', tex: 'dry2', ...lanes({ lane: 3.4, gap: 0.08, edge: 0.6, tone: 0.02 }) },
   wipe: { name: 'מגבון', kind: 'erase', size: [14, 110, 44] },
   stamp: { name: 'חותמת', kind: 'stamp', size: [60, 420, 190] },
   torn: { name: 'נייר קרוע', kind: 'lasso', torn: true },
@@ -77,14 +213,52 @@ export const TOOLS = {
   punch: { name: 'עיגול', kind: 'punch', size: [50, 420, 180] },
   washi: { name: 'וואשי', kind: 'strip', size: [18, 90, 44] },
   photo: { name: 'תמונה שלי', kind: 'photo' },
-  liner: { name: 'ליינר 0.3', kind: 'brush', size: [1.5, 5, 2.6], smooth: 0.34, ...BR.pen },
-  bold: { name: 'עט עבה', kind: 'brush', size: [5, 26, 9], smooth: 0.34, ...BR.pen },
-  marker: { name: 'טוש לבן', kind: 'brush', size: [4, 30, 10], smooth: 0.34, fixed: '#FFFDF9', ...BR.pen },
+  liner: { name: 'ליינר 0.3', kind: 'brush', size: [1.5, 5, 2.6], smooth: 0.34, alpha: 0.94, ...BR.pen },
+  bold: { name: 'עט עבה', kind: 'brush', size: [5, 26, 9], smooth: 0.34, alpha: 0.96, ...BR.pen },
+  marker: { name: 'טוש לבן', kind: 'brush', size: [4, 30, 10], smooth: 0.34, alpha: 0.97, fixed: '#FFFDF9', ...BR.pen },
   brushpen: { name: 'עט מכחול', kind: 'brush', size: [6, 44, 20], smooth: 0.4, ...BR.brushpen },
-  pencil: { name: 'עיפרון', kind: 'brush', size: [2, 9, 4], smooth: 0.5, ...BR.pencil },
-  pastel: { name: 'פסטל שמן', kind: 'brush', size: [8, 60, 24], smooth: 0.6, alpha: 0.95, ...BR.pastel },
+  pencil: { name: 'עיפרון', kind: 'brush', size: [2, 9, 4], smooth: 0.5, tex: 'tooth', ...BR.pencil },
+  pastel: { name: 'פסטל שמן', kind: 'brush', size: [8, 60, 24], smooth: 0.6, alpha: 0.95, tex: 'tooth2', ...BR.pastel },
   text: { name: 'מילים', kind: 'text' },
 };
+
+// A small picture of what each tool really leaves on paper, drawn with the tool itself.
+const SAMPLE_W = { roller: 46, flat: 26, water: 26, sponge: 17, splatter: 8, gesso: 46, liner: 2.6, bold: 7, marker: 8, brushpen: 15, pencil: 4, pastel: 17 };
+const sampleCache = new Map();
+export function toolSample(id, color = '#35B8B0') {
+  const key = id + color; if (sampleCache.has(key)) return sampleCache.get(key);
+  const w = 224, h = 120, cv = mk(w, h), c = cv.getContext('2d'), t = TOOLS[id];
+  const wave = (n = 26, x0 = 28, x1 = 196, amp = 13) => Array.from({ length: n + 1 }, (_, i) => ({ x: lerp(x0, x1, i / n), y: h / 2 + Math.sin((i / n) * 6.283) * amp }));
+  if (t.fixed) { c.fillStyle = '#B9A07C'; c.beginPath(); c.roundRect(6, 10, w - 12, h - 20, 10); c.fill(); }
+  const stroke = (tool, col, pts, tw) => {
+    const buf = mk(w, h), b = buf.getContext('2d'), st = tool.init(), e = { color: tool.fixed || col, w: tw };
+    for (let i = 0; i < pts.length - 1; i++) tool.seg(b, pts[i], pts[i + 1], st, e);
+    if (tool.tex) knock(b, tool.tex, 40, 90);
+    if (tool.finish === 'wash') washInto(c, buf, e.color, { x0: 0, y0: 0, x1: w, y1: h }); else { c.globalAlpha = tool.alpha ?? 1; c.drawImage(buf, 0, 0); c.globalAlpha = 1; }
+  };
+  if (t.kind === 'brush') stroke(t, color, id === 'splatter' ? wave(10, 50, 174, 4) : wave(), SAMPLE_W[id]);
+  else if (id === 'wipe') { stroke(TOOLS.roller, '#9C8CC8', wave(20, 30, 194, 0), 62); eraseSeg(c, { x: 60, y: 96 }, { x: 170, y: 26 }, 26); }
+  else if (id === 'stamp') { const s = stampCanvas(STAMPS[0], 104, INK); c.drawImage(s, (w - s.width) / 2, (h - s.height) / 2); }
+  else if (id === 'torn') drawPaper(c, [{ x: 40, y: 28 }, { x: 184, y: 22 }, { x: 190, y: 92 }, { x: 46, y: 98 }], true, 'kraft');
+  else if (id === 'cut') drawPaper(c, [{ x: 50, y: 92 }, { x: 78, y: 22 }, { x: 116, y: 72 }, { x: 150, y: 20 }, { x: 180, y: 96 }], false, 'magazine');
+  else if (id === 'punch') { c.save(); c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 7; c.shadowOffsetY = 3; c.beginPath(); c.arc(w / 2, h / 2, 44, 0, 7); c.fillStyle = paperPattern(c, 'music'); c.fill(); c.restore(); }
+  else if (id === 'washi') drawTape(c, { x: 26, y: 72 }, { x: 198, y: 48 }, 34, 'w-dots');
+  else if (id === 'photo') { c.save(); c.translate(w / 2, h / 2); c.rotate(-0.08); c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 7; c.shadowOffsetY = 3; c.fillStyle = '#fff'; c.fillRect(-48, -46, 96, 92); c.shadowColor = 'transparent'; const g = c.createLinearGradient(0, -40, 0, 22); g.addColorStop(0, '#A9CBE8'); g.addColorStop(0.6, '#F2D6B8'); g.addColorStop(1, '#6B8F71'); c.fillStyle = g; c.fillRect(-41, -39, 82, 62); c.restore(); }
+  const url = cv.toDataURL(); sampleCache.set(key, url); return url;
+}
+// A dab of paint for the colour buttons.
+const dabCache = new Map();
+export function colorDab(color) {
+  if (dabCache.has(color)) return dabCache.get(color);
+  const s = 72, cv = mk(s, s), c = cv.getContext('2d');
+  c.fillStyle = color; c.beginPath();
+  for (let i = 0; i <= 14; i++) { const a = (i / 14) * 6.283, r = 27 + Math.sin(a * 3 + 1) * 2.4 + rnd(-1.6, 1.6); c[i ? 'lineTo' : 'moveTo'](s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r); }
+  c.closePath(); c.fill();
+  c.save(); c.clip(); c.lineCap = 'round';
+  for (let i = 0; i < 9; i++) { c.strokeStyle = i % 2 ? shade(color, 0.16) : shade(color, -0.12); c.globalAlpha = 0.5; c.lineWidth = rnd(1.5, 4); const y = 12 + i * 6 + rnd(-2, 2); c.beginPath(); c.moveTo(6, y + rnd(-3, 3)); c.quadraticCurveTo(s / 2, y + rnd(-7, 7), s - 6, y + rnd(-3, 3)); c.stroke(); }
+  c.globalAlpha = 0.5; c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3; c.beginPath(); c.arc(s / 2, s / 2, 19, 3.7, 4.6); c.stroke(); c.restore();
+  const url = cv.toDataURL(); dabCache.set(color, url); return url;
+}
 
 export class Engine {
   constructor(view, { paper = 'plain' } = {}) {
@@ -124,7 +298,7 @@ export class Engine {
     if (this.piece) { this._drag = { dx: p.x - this.piece.x, dy: p.y - this.piece.y }; return; }
     if (t.kind === 'brush') {
       this.bx.clearRect(0, 0, W, H);
-      this.stroke = { last: p, sm: p, st: [t.init(), t.init()], moved: false };
+      this.stroke = { last: p, sm: p, st: [t.init(), t.init()], moved: false, ox: Math.floor(rnd(512)), oy: Math.floor(rnd(512)), box: { x0: p.x, y0: p.y, x1: p.x, y1: p.y } };
     } else if (t.kind === 'erase') {
       this._snapshot(this.active); this.stroke = { last: p, erase: true }; this._erase(p, p);
     } else if (t.kind === 'stamp') {
@@ -166,30 +340,28 @@ export class Engine {
       this._mask();
       this._snapshot(this.active);
       const lx = this.layers[this.active].getContext('2d');
-      lx.globalAlpha = this.tool.alpha ?? 1; lx.drawImage(this.buf, 0, 0); lx.globalAlpha = 1;
+      if (this.tool.finish === 'wash') { const m = this.size() * 1.6, bb = s.box; washInto(lx, this.buf, this.tool.fixed || this.color, this.sym ? { x0: 0, y0: bb.y0 - m, x1: W, y1: bb.y1 + m } : { x0: bb.x0 - m, y0: bb.y0 - m, x1: bb.x1 + m, y1: bb.y1 + m }); }
+      else { lx.globalAlpha = this.tool.alpha ?? 1; lx.drawImage(this.buf, 0, 0); lx.globalAlpha = 1; }
       this.bx.clearRect(0, 0, W, H); this.stroke = null; this._changed(this.active);
     } else if (this.lasso) { const pts = this.lasso; this.lasso = null; if (pts.length > 5) this._paper(pts, this.tool.torn); }
     else if (this.strip) { const s = this.strip; this.strip = null; if (dist(s.a, s.b) > 14) this._tapeStrip(s.a, s.b); }
     this.render();
   }
   _seg(a, b) {
-    const t = this.tool, e = { color: t.fixed || this.color, w: this.size() }, s = this.stroke;
+    const t = this.tool, e = { color: t.fixed || this.color, w: this.size() }, s = this.stroke, bb = s.box;
+    bb.x0 = Math.min(bb.x0, a.x, b.x); bb.y0 = Math.min(bb.y0, a.y, b.y); bb.x1 = Math.max(bb.x1, a.x, b.x); bb.y1 = Math.max(bb.y1, a.y, b.y);
     t.seg(this.bx, a, b, s.st[0], e);
     if (this.sym) t.seg(this.bx, { x: W - a.x, y: a.y }, { x: W - b.x, y: b.y }, s.st[1], e);
   }
   _mask() {
-    const b = this.bx; b.save(); b.globalCompositeOperation = 'destination-in';
+    const b = this.bx;
+    if (this.tool.tex && this.stroke) knock(b, this.tool.tex, this.stroke.ox, this.stroke.oy);
+    b.save(); b.globalCompositeOperation = 'destination-in';
     if (this.stencilOn) b.drawImage(this.stencil.mask, 0, 0);
     if (this.tape) { b.fillStyle = '#000'; b.fillRect(TAPE, TAPE, W - TAPE * 2, H - TAPE * 2); }
     b.restore();
   }
-  _erase(a, b) {
-    const c = this.layers[this.active].getContext('2d'), w = this.size();
-    c.save(); c.globalCompositeOperation = 'destination-out';
-    line(c, a, b, w * 0.7, '#000', 0.9);
-    along(a, b, Math.max(3, w * 0.3), (x, y) => { for (let k = 0; k < 10; k++) { const r = w * 0.62 * Math.sqrt(Math.random()), t = rnd(6.283); c.globalAlpha = rnd(0.3, 0.9); c.beginPath(); c.arc(x + Math.cos(t) * r, y + Math.sin(t) * r, rnd(1, 4), 0, 7); c.fill(); } });
-    c.restore();
-  }
+  _erase(a, b) { eraseSeg(this.layers[this.active].getContext('2d'), a, b, this.size()); }
 
   // ---- stamps, paper, tape ----
   _stamp(p) {
@@ -200,55 +372,21 @@ export class Engine {
     c.save(); c.translate(p.x, p.y); c.rotate(rnd(-0.14, 0.14)); c.globalAlpha = rnd(0.82, 1); c.drawImage(cv, -cv.width / 2, -cv.height / 2); c.restore();
     this._changed(this.active);
   }
-  _pattern(c) {
-    const paper = getPapers().find((p) => p.id === this.paperId) || getPapers()[0];
-    const pat = c.createPattern(paper.tile, 'repeat');
-    try { pat.setTransform(new DOMMatrix().translate(rnd(300), rnd(300)).rotate(rnd(-8, 8))); } catch (err) { /* older browsers: untransformed pattern */ }
-    return pat;
-  }
   _paper(pts, torn) {
     this._snapshot(this.active);
-    const c = this.layers[this.active].getContext('2d');
-    let poly = pts;
-    if (torn) {
-      poly = [];
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i], b = pts[(i + 1) % pts.length], n = Math.max(1, Math.round(dist(a, b) / 7));
-        for (let k = 0; k < n; k++) poly.push({ x: lerp(a.x, b.x, k / n) + rnd(-2.6, 2.6), y: lerp(a.y, b.y, k / n) + rnd(-2.6, 2.6) });
-      }
-    }
-    const path = new Path2D();
-    if (torn) { poly.forEach((p, i) => path[i ? 'lineTo' : 'moveTo'](p.x, p.y)); }
-    else { // scissors: a smooth curve through the midpoints
-      const m = (i) => ({ x: (poly[i].x + poly[(i + 1) % poly.length].x) / 2, y: (poly[i].y + poly[(i + 1) % poly.length].y) / 2 });
-      const s = m(poly.length - 1); path.moveTo(s.x, s.y);
-      for (let i = 0; i < poly.length; i++) { const q = m(i); path.quadraticCurveTo(poly[i].x, poly[i].y, q.x, q.y); }
-    }
-    path.closePath();
-    c.save(); c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 9; c.shadowOffsetY = 3;
-    c.fillStyle = '#FDFBF6'; c.fill(path); c.restore();
-    c.save(); c.fillStyle = this._pattern(c); c.fill(path);
-    if (torn) { c.strokeStyle = 'rgba(253,251,246,.92)'; c.lineWidth = 5; c.lineJoin = 'round'; c.stroke(path); }
-    c.restore();
+    drawPaper(this.layers[this.active].getContext('2d'), pts, torn, this.paperId);
     this._changed(this.active);
   }
   _tapeStrip(a, b) {
     this._snapshot(this.active);
-    const c = this.layers[this.active].getContext('2d'), len = dist(a, b), w = this.size('washi');
-    c.save(); c.translate(a.x, a.y); c.rotate(Math.atan2(b.y - a.y, b.x - a.x));
-    const path = new Path2D(); path.moveTo(rnd(-3, 3), -w / 2);
-    path.lineTo(len + rnd(-3, 3), -w / 2);
-    for (let i = 1; i <= 5; i++) path.lineTo(len + (i % 2 ? 5 : -2) + rnd(-2, 2), -w / 2 + (w * i) / 5);
-    path.lineTo(rnd(-3, 3), w / 2);
-    for (let i = 4; i >= 1; i--) path.lineTo((i % 2 ? -5 : 2) + rnd(-2, 2), -w / 2 + (w * i) / 5);
-    path.closePath();
-    c.shadowColor = 'rgba(40,30,20,.22)'; c.shadowBlur = 5; c.shadowOffsetY = 2;
-    c.globalAlpha = 0.9; c.fillStyle = this._pattern(c); c.fill(path); c.restore();
+    drawTape(this.layers[this.active].getContext('2d'), a, b, this.size('washi'), this.paperId);
     this._changed(this.active);
   }
   _punch(p) {
     const d = Math.round(this.size('punch')), cv = mk(d + 20, d + 20), x = cv.getContext('2d');
-    x.beginPath(); x.arc(d / 2 + 10, d / 2 + 10, d / 2, 0, 7); x.fillStyle = this._pattern(x); x.fill();
+    const path = new Path2D(); path.arc(d / 2 + 10, d / 2 + 10, d / 2, 0, 7);
+    x.fillStyle = paperPattern(x, this.paperId); x.fill(path);
+    curl(x, path, { x0: 10, y0: 10, x1: d + 10, y1: d + 10 });
     this._float(cv, p.x, p.y, { shadow: true });
   }
   _float(cv, x, y, opts = {}) {
@@ -304,7 +442,7 @@ export class Engine {
   }
   _draw() {
     const c = this.vx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
-    this._compose(c, true);
+    this._compose(c, true); grainOver(c);
     if (this.stencilOn) c.drawImage(this.stencil.sheet, 0, 0);
     if (this.tape) {
       c.fillStyle = 'rgba(240,228,196,.9)'; c.fillRect(0, 0, W, TAPE); c.fillRect(0, H - TAPE, W, TAPE); c.fillRect(0, 0, TAPE, H); c.fillRect(W - TAPE, 0, TAPE, H);
@@ -319,7 +457,7 @@ export class Engine {
       c.restore(); c.setLineDash([]);
     }
   }
-  flat(scale = 1) { const cv = mk(Math.round(W * scale), Math.round(H * scale)), c = cv.getContext('2d'); c.scale(scale, scale); this._compose(c, false); return cv; }
+  flat(scale = 1) { const cv = mk(Math.round(W * scale), Math.round(H * scale)), c = cv.getContext('2d'); c.scale(scale, scale); this._compose(c, false); grainOver(c, scale); return cv; }
   artOnly(scale = 1) { // layers without the paper, for showing under a planner page
     const cv = mk(Math.round(W * scale), Math.round(H * scale)), c = cv.getContext('2d'); c.scale(scale, scale);
     for (let i = 0; i < 5; i++) if (this.vis[i]) c.drawImage(this.layers[i], 0, 0); return cv;
