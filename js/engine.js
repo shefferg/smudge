@@ -222,43 +222,14 @@ export const TOOLS = {
   text: { name: 'מילים', kind: 'text' },
 };
 
-// A small picture of what each tool really leaves on paper, drawn with the tool itself.
-const SAMPLE_W = { roller: 46, flat: 26, water: 26, sponge: 17, splatter: 8, gesso: 46, liner: 2.6, bold: 7, marker: 8, brushpen: 15, pencil: 4, pastel: 17 };
-const sampleCache = new Map();
-export function toolSample(id, color = '#35B8B0') {
-  const key = id + color; if (sampleCache.has(key)) return sampleCache.get(key);
-  const w = 224, h = 120, cv = mk(w, h), c = cv.getContext('2d'), t = TOOLS[id];
-  const wave = (n = 26, x0 = 28, x1 = 196, amp = 13) => Array.from({ length: n + 1 }, (_, i) => ({ x: lerp(x0, x1, i / n), y: h / 2 + Math.sin((i / n) * 6.283) * amp }));
-  if (t.fixed) { c.fillStyle = '#B9A07C'; c.beginPath(); c.roundRect(6, 10, w - 12, h - 20, 10); c.fill(); }
-  const stroke = (tool, col, pts, tw) => {
-    const buf = mk(w, h), b = buf.getContext('2d'), st = tool.init(), e = { color: tool.fixed || col, w: tw };
-    for (let i = 0; i < pts.length - 1; i++) tool.seg(b, pts[i], pts[i + 1], st, e);
-    if (tool.tex) knock(b, tool.tex, 40, 90);
-    if (tool.finish === 'wash') washInto(c, buf, e.color, { x0: 0, y0: 0, x1: w, y1: h }); else { c.globalAlpha = tool.alpha ?? 1; c.drawImage(buf, 0, 0); c.globalAlpha = 1; }
-  };
-  if (t.kind === 'brush') stroke(t, color, id === 'splatter' ? wave(10, 50, 174, 4) : wave(), SAMPLE_W[id]);
-  else if (id === 'wipe') { stroke(TOOLS.roller, '#9C8CC8', wave(20, 30, 194, 0), 62); eraseSeg(c, { x: 60, y: 96 }, { x: 170, y: 26 }, 26); }
-  else if (id === 'stamp') { const s = stampCanvas(STAMPS[0], 104, INK); c.drawImage(s, (w - s.width) / 2, (h - s.height) / 2); }
-  else if (id === 'torn') drawPaper(c, [{ x: 40, y: 28 }, { x: 184, y: 22 }, { x: 190, y: 92 }, { x: 46, y: 98 }], true, 'kraft');
-  else if (id === 'cut') drawPaper(c, [{ x: 50, y: 92 }, { x: 78, y: 22 }, { x: 116, y: 72 }, { x: 150, y: 20 }, { x: 180, y: 96 }], false, 'magazine');
-  else if (id === 'punch') { c.save(); c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 7; c.shadowOffsetY = 3; c.beginPath(); c.arc(w / 2, h / 2, 44, 0, 7); c.fillStyle = paperPattern(c, 'music'); c.fill(); c.restore(); }
-  else if (id === 'washi') drawTape(c, { x: 26, y: 72 }, { x: 198, y: 48 }, 34, 'w-dots');
-  else if (id === 'photo') { c.save(); c.translate(w / 2, h / 2); c.rotate(-0.08); c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 7; c.shadowOffsetY = 3; c.fillStyle = '#fff'; c.fillRect(-48, -46, 96, 92); c.shadowColor = 'transparent'; const g = c.createLinearGradient(0, -40, 0, 22); g.addColorStop(0, '#A9CBE8'); g.addColorStop(0.6, '#F2D6B8'); g.addColorStop(1, '#6B8F71'); c.fillStyle = g; c.fillRect(-41, -39, 82, 62); c.restore(); }
-  const url = cv.toDataURL(); sampleCache.set(key, url); return url;
+// One stroke of a real tool on any canvas (pixel coordinates). The pictures of the tools use it.
+export function strokeOn(c, id, color, pts, tw) {
+  const tool = TOOLS[id], w = c.canvas.width, h = c.canvas.height, buf = mk(w, h), b = buf.getContext('2d'), st = tool.init(), e = { color: tool.fixed || color, w: tw };
+  for (let i = 0; i < pts.length - 1; i++) tool.seg(b, pts[i], pts[i + 1], st, e);
+  if (tool.tex) knock(b, tool.tex, 40, 90);
+  if (tool.finish === 'wash') washInto(c, buf, e.color, { x0: 0, y0: 0, x1: w, y1: h }); else { c.globalAlpha = tool.alpha ?? 1; c.drawImage(buf, 0, 0); c.globalAlpha = 1; }
 }
-// A dab of paint for the colour buttons.
-const dabCache = new Map();
-export function colorDab(color) {
-  if (dabCache.has(color)) return dabCache.get(color);
-  const s = 72, cv = mk(s, s), c = cv.getContext('2d');
-  c.fillStyle = color; c.beginPath();
-  for (let i = 0; i <= 14; i++) { const a = (i / 14) * 6.283, r = 27 + Math.sin(a * 3 + 1) * 2.4 + rnd(-1.6, 1.6); c[i ? 'lineTo' : 'moveTo'](s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r); }
-  c.closePath(); c.fill();
-  c.save(); c.clip(); c.lineCap = 'round';
-  for (let i = 0; i < 9; i++) { c.strokeStyle = i % 2 ? shade(color, 0.16) : shade(color, -0.12); c.globalAlpha = 0.5; c.lineWidth = rnd(1.5, 4); const y = 12 + i * 6 + rnd(-2, 2); c.beginPath(); c.moveTo(6, y + rnd(-3, 3)); c.quadraticCurveTo(s / 2, y + rnd(-7, 7), s - 6, y + rnd(-3, 3)); c.stroke(); }
-  c.globalAlpha = 0.5; c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3; c.beginPath(); c.arc(s / 2, s / 2, 19, 3.7, 4.6); c.stroke(); c.restore();
-  const url = cv.toDataURL(); dabCache.set(color, url); return url;
-}
+export { eraseSeg, paperPattern };
 
 export class Engine {
   constructor(view, { paper = 'plain' } = {}) {

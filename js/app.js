@@ -70,7 +70,7 @@ async function home() {
     if (old && dir > 0) { slot.prepend(el); old.classList.add('turn-out'); old.addEventListener('animationend', () => old.remove(), { once: true }); }
     else if (old && dir < 0) { el.classList.add('turn-in'); slot.append(el); el.addEventListener('animationend', () => { old.remove(); el.classList.remove('turn-in'); }, { once: true }); }
     else slot.replaceChildren(el);
-    label.textContent = pos === 0 ? 'הכריכה' : pos === n + 1 ? (n ? `אחרי ${n} עמודים: עמוד חדש` : 'מחברת חדשה') : `עמוד ${pos} מתוך ${n} · ${titleOf(pages[pos - 1])}`;
+    label.textContent = pos === 0 ? 'נגיעה בכריכה פותחת את המחברת' : pos === n + 1 ? (n ? `אחרי ${n} עמודים: עמוד חדש` : 'מחברת חדשה') : `עמוד ${pos} מתוך ${n} · ${titleOf(pages[pos - 1])}`;
     prev.disabled = pos === 0; next.disabled = pos === n + 1;
     ticks.replaceChildren(...pages.map((p, i) => h('button', { class: (isArt(p) ? 'art' : 'plan') + (i + 1 === pos ? ' here' : ''), 'aria-label': `מעבר לעמוד ${i + 1}`, onclick: () => { const d = i + 1 - pos; if (d) { pos = i + 1; show(d); } } })));
   }
