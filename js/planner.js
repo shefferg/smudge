@@ -120,15 +120,12 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   }
   const monthBox = (mo) => {
     const first = new Date(mo.y, mo.m, 1).getDay(), n = new Date(mo.y, mo.m + 1, 0).getDate(), now = new Date();
-    // the small calendar marks holidays only; everything that happens is written out beside it
+    // the small calendar marks holidays (and only them); dates and events are written out beside it
     const mini = h(readonly ? 'div' : 'button', { class: 'pl-mini', 'aria-label': readonly ? null : `הוספת תאריך ב${MONTHS[mo.m]}`, onclick: readonly ? null : () => addDate(mo) },
       ...DAY_LETTERS.map((l) => h('b', {}, l)), ...Array.from({ length: first }, () => h('i', {})),
       ...Array.from({ length: n }, (_, i) => { const hol = holidaysOn(mo.y, mo.m, i + 1, hsets)[0];
         return h('i', { class: (hol ? 'hol' : '') + (now.getFullYear() === mo.y && now.getMonth() === mo.m && now.getDate() === i + 1 ? ' now' : ''), title: hol || null }, String(i + 1)); }));
     const rows = [], mIso = [isoOf(mo.y, mo.m, 1), isoOf(mo.y, mo.m, n)], dm = (x) => { const [, mm, dd] = x.split('-').map(Number); return `${dd}.${mm}`; }, dayOf = (x) => Number(x.split('-')[2]);
-    const byName = new Map(); // holidays, with days that follow each other joined: "5–12 חנוכה"
-    for (let day = 1; day <= n; day++) for (const name of holidaysOn(mo.y, mo.m, day, hsets)) { const runs = byName.get(name) || byName.set(name, []).get(name), last = runs[runs.length - 1]; if (last && last[1] === day - 1) last[1] = day; else runs.push([day, day]); }
-    for (const [name, runs] of byName) for (const [a, z] of runs) rows.push({ d: a, label: a === z ? String(a) : `${a}–${z}`, t: name, hol: true });
     for (const e of evs) if (e.from <= mIso[1] && e.to >= mIso[0]) { const inside = e.from >= mIso[0] && e.to <= mIso[1];
       rows.push({ d: e.from >= mIso[0] ? dayOf(e.from) : 1, label: !inside ? `${dm(e.from)}–${dm(e.to)}` : e.from === e.to ? String(dayOf(e.from)) : `${dayOf(e.from)}–${dayOf(e.to)}`, t: e.t, open: () => eventsSheet(pageRange(page), redraw) }); }
     for (const it of mo.items) rows.push({ d: it.d, label: String(it.d), t: it.t, open: async () => { const v = await ask(`${it.d} ב${MONTHS[mo.m]}`, { value: it.t, ok: 'שמירה' }); if (v === null) return; if (!v) mo.items.splice(mo.items.indexOf(it), 1); else it.t = v; changed(); } });
@@ -139,6 +136,23 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
         r.open && !readonly ? h('button', { class: 'pl-text', onclick: r.open }, r.t) : h('span', { class: 'pl-text' }, r.t))))));
   };
 
+  // The look of the title: its style, colour and side of the page. The words can be changed in the same place.
+  function titleSheet() {
+    const input = h('input', { class: 'field', placeholder: 'ריק מחזיר את הכותרת הרגילה', maxlength: 30, enterkeyhint: 'done' }); input.value = tapeTitle(page);
+    input.addEventListener('change', () => { const v = input.value.trim(); if (v) d.title = v; else if (page.kind !== 'list') delete d.title; changed(); input.value = tapeTitle(page); });
+    const styles = h('div', { class: 'ts-grid' }), colors = h('div', { class: 'ev-colors wrap' }), sides = h('div', { class: 'chips' });
+    const set = (patch) => { d.ts = { ...titleStyle(d), ...patch }; store.setMeta('titlestyle', d.ts); changed(); paint(); };
+    function paint() {
+      const st = titleStyle(d);
+      styles.replaceChildren(...TITLE_STYLES.map(([id, name]) => h('button', { class: 'ts-opt' + (st.s === id ? ' on' : ''), 'aria-pressed': String(st.s === id), 'aria-label': name, title: name, onclick: () => set({ s: id }) }, dress(h('span', { class: 'pl-banner' }, h('span', { class: 'pl-tape' }, 'כותרת')), { ...st, s: id, a: 'center' }))));
+      colors.replaceChildren(...TITLE_COLORS.map((c) => h('button', { class: 'ev-color' + (st.c === c ? ' on' : ''), style: { background: c }, 'aria-label': 'צבע', 'aria-pressed': String(st.c === c), onclick: () => set({ c }) })));
+      sides.replaceChildren(...[['start', 'בצד ימין'], ['center', 'באמצע'], ['end', 'בצד שמאל']].map(([a, name]) => h('button', { class: 'chip' + (st.a === a ? ' on' : ''), 'aria-pressed': String(st.a === a), onclick: () => set({ a }) }, name)));
+    }
+    paint();
+    sheet('עיצוב הכותרת', h('div', { class: 'helpers' }, h('b', {}, 'סגנון'), styles, h('b', {}, 'צבע'), colors, h('b', {}, 'מיקום'), sides, h('label', { class: 'field-row' }, 'הכיתוב', input),
+      h('p', { class: 'muted' }, 'עמודים חדשים ייפתחו עם העיצוב שנבחר כאן.')));
+  }
+
   // ---- the parts a page can be built from. Each sits in a block on the dot grid. ----
   const today = new Date(), todayIso = iso(today);
   const cellEdit = async (day) => { if (readonly) return; const v = await ask(`${day} ב${MONTHS[d.m]}`, { value: d.cells[day] || '', placeholder: 'מה קורה ביום הזה?', ok: 'שמירה' }); if (v === null) return; if (v) d.cells[day] = v; else delete d.cells[day]; changed(); };
@@ -147,18 +161,14 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   const parts = {
     title() { // the strip at the top. Touching it changes the page's title; an empty title brings the usual one back
       const text = tapeTitle(page);
-      const rename = async () => {
-        const v = await ask('כותרת העמוד', { value: text, placeholder: 'ריק מחזיר את הכותרת הרגילה', ok: 'שמירה' }); if (v === null) return;
-        if (v) d.title = v; else if (page.kind !== 'list') delete d.title; changed();
-      };
-      const tape = readonly ? h('span', { class: 'pl-tape' }, text) : h('button', { class: 'pl-tape', onclick: rename }, text);
-      const pen = readonly ? null : h('button', { class: 'pl-pen', 'aria-label': `שינוי הכותרת: ${text}`, title: 'שינוי הכותרת', onclick: rename }, svg('M4 20l4-1L19 8l-3-3L5 16l-1 4z', 14));
+      const tape = readonly ? h('span', { class: 'pl-tape' }, text) : h('button', { class: 'pl-tape', onclick: titleSheet }, text);
+      const pen = readonly ? null : h('button', { class: 'pl-pen', 'aria-label': 'עיצוב הכותרת', title: 'עיצוב הכותרת', onclick: titleSheet }, svg('M4 20l4-1L19 8l-3-3L5 16l-1 4z', 14));
       let sub = null, tags = [];
       if (page.kind === 'day') { const x = fromIso(d.date); sub = `${d.title ? `יום ${DAYS[x.getDay()]}, ` : ''}${x.getDate()} ב${MONTHS[x.getMonth()]}`; tags = tagsOf(x); }
       else if (page.kind === 'week') { const a = fromIso(d.start); sub = ltr(`${a.getDate()}.${a.getMonth() + 1} – ${addDays(a, 6).getDate()}.${addDays(a, 6).getMonth() + 1}`); }
       else if (page.kind === 'month' || page.kind === 'habits') sub = d.title || page.kind === 'habits' ? `${MONTHS[d.m]} ${d.y}` : String(d.y);
       else if (page.kind === 'year') { const a = d.months[0], z = d.months[d.months.length - 1]; sub = `${MONTHS[a.m]} ${a.y} עד ${MONTHS[z.m]} ${z.y}`; }
-      return h('div', { class: 'pl-banner' }, tape, pen, sub ? h('span', { class: 'pl-sub' }, sub) : null, tags.length ? h('span', { class: 'pl-tags' }, ...tags) : null);
+      return dress(h('div', { class: 'pl-banner' }, tape, pen, sub ? h('span', { class: 'pl-sub' }, sub) : null, tags.length ? h('span', { class: 'pl-tags' }, ...tags) : null), titleStyle(d));
     },
     htrack() { // a month of habits: the days run down two columns, one square a day for each habit
       const n = new Date(d.y, d.m + 1, 0).getDate(), first = new Date(d.y, d.m, 1).getDay(), isNow = today.getFullYear() === d.y && today.getMonth() === d.m;
@@ -242,6 +252,18 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   }));
   root.classList.add('planner', 'grid'); root.classList.toggle('readonly', readonly); root.classList.toggle('editing', !!edit);
   onrender();
+}
+
+// ---- how a title can look ----
+export const TITLE_STYLES = [['tape', 'סרט שחור קרוע'], ['washi', 'וואשי טייפ'], ['marker', 'מרקר'], ['stamp', 'אותיות חותמת'], ['under', 'כתב עם קו גלי'], ['box', 'תווית'], ['ribbon', 'סרט מקופל']];
+export const TITLE_COLORS = ['#1E1D1C', '#D83A6E', '#2B9690', '#E9B04A', '#9C8CC8', '#F4B6C6', '#26356B', '#8C8F6A'];
+export const titleStyle = (d) => ({ s: 'tape', c: '#1E1D1C', a: 'start', ...(d.ts || {}) });
+// Puts a title style on a banner element: the classes, the colour, and a text colour that can be read on it.
+function dress(el, st) {
+  el.classList.add('ts-' + st.s, 'al-' + st.a);
+  const n = parseInt(st.c.slice(1), 16), light = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) > 150;
+  el.style.setProperty('--tc', st.c); el.style.setProperty('--tt', light ? '#1E1D1C' : '#FFFDF9');
+  return el;
 }
 
 // ---- the dot grid: 19 squares across and 27 down, between the dots of the page ----

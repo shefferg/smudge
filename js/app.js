@@ -34,7 +34,8 @@ async function createPage(kind, opts) {
     const page = { id: uid(), created: Date.now(), kind: kind === 'blank' ? 'art' : kind, paper: kind === 'art' ? 'plain' : 'dots' };
     if (kind === 'art') page.title = 'עמוד יצירה';
     else if (kind === 'blank') page.title = 'דף ריק';
-    else { page.data = newPlanner(kind, new Date(), o); const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)), mine = lay === 'mine' && (await store.meta('mylayout-' + kind)); if (mine) page.data.blocks = JSON.parse(JSON.stringify(mine)); else if (lay && lay !== 'mine') page.data.layout = lay; } // a new page takes the layout chosen last time
+    else { page.data = newPlanner(kind, new Date(), o); const look = await store.meta('titlestyle'); if (look) page.data.ts = { ...look }; // the title design chosen last
+      const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)), mine = lay === 'mine' && (await store.meta('mylayout-' + kind)); if (mine) page.data.blocks = JSON.parse(JSON.stringify(mine)); else if (lay && lay !== 'mine') page.data.layout = lay; } // a new page takes the layout chosen last time
     if (kind === 'month') { // dates written ahead in a yearly plan arrive on the month's own page
       for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) if (mo.y === page.data.y && mo.m === page.data.m) for (const it of mo.items) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t;
     }

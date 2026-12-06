@@ -336,6 +336,21 @@ p { margin: 0; }
 .month-row { display: flex; align-items: center; justify-content: space-between; }
 .month-name { font-size: 18px; }
 .daygrid button.taken { background: none; box-shadow: none; color: var(--teal); }
+/* ---------- the title's design: a style, a colour (--tc) and a side of the page ---------- */
+.pl-banner.al-center { justify-content: center; }
+.pl-banner.al-end { justify-content: flex-end; }
+.ts-tape .pl-tape { background: var(--tc, var(--black)); color: var(--tt, var(--paper)); }
+.ts-washi .pl-tape { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .34) 0 .22em, transparent .22em .62em), var(--tc); color: var(--tt); opacity: .93; transform: rotate(-1deg); clip-path: polygon(0 0, 100% 0, 98.6% 25%, 100% 50%, 98.6% 75%, 100% 100%, 0 100%, 1.4% 75%, 0 50%, 1.4% 25%); }
+.ts-marker .pl-tape { background: linear-gradient(transparent 34%, color-mix(in srgb, var(--tc) 55%, transparent) 34% 90%, transparent 90%); color: var(--black); clip-path: none; transform: none; padding: 0 .35em; }
+.ts-stamp .pl-tape { background: none; color: var(--tc); font-family: var(--display); font-weight: 700; font-size: 2.6em; letter-spacing: .09em; line-height: 1; clip-path: none; transform: none; padding: 0; }
+.ts-under .pl-tape { background: none; color: var(--black); clip-path: none; transform: none; padding: 0 .1em; text-decoration: underline wavy var(--tc); text-decoration-thickness: .07em; text-underline-offset: .22em; }
+.ts-box .pl-tape { background: var(--paper); color: var(--black); clip-path: none; transform: rotate(-.7deg); box-shadow: inset 0 0 0 .07em var(--tc), .15em .15em 0 var(--tc); padding: .08em .7em; }
+.ts-ribbon .pl-tape { background: var(--tc); color: var(--tt); transform: none; clip-path: polygon(0 0, 100% 0, calc(100% - .5em) 50%, 100% 100%, 0 100%, .5em 50%); padding: .12em 1.3em; }
+.ts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.ts-opt { min-height: 58px; border-radius: 10px; background: var(--paper); box-shadow: 0 1px 2px rgba(30, 26, 20, .25); display: flex; align-items: center; justify-content: center; overflow: hidden; font-family: var(--hand); font-size: 9.5px; }
+.ts-opt .pl-banner { min-height: 0; padding: 0; display: flex; }
+.ts-opt.on { box-shadow: 0 0 0 2.5px var(--black); }
+.ev-colors.wrap { flex-wrap: wrap; }
 /* holidays and events that run over several days */
 .pl-hol { font-family: var(--ui); font-style: normal; font-size: max(9.5px, .72em); font-weight: 700; line-height: 1.15; color: var(--teal); }
 .pl-evtag { font-family: var(--ui); font-style: normal; font-size: max(9.5px, .72em); font-weight: 700; line-height: 1.5; padding: 0 .5em; border-radius: 1em; color: var(--black); white-space: nowrap; }
