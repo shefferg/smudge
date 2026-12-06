@@ -317,6 +317,25 @@ p { margin: 0; }
 .pl-ybox.rows .pl-add { position: absolute; inset-inline-end: 0; top: 0; }
 .grid .pl-date .pl-text { min-height: var(--cell); }
 .pl-free { height: 100%; display: flex; align-items: center; justify-content: center; font-family: var(--ui); font-size: 13px; color: var(--muted); }
+.pl-pen { flex: none; width: max(26px, 1.5em); height: max(26px, 1.5em); margin-inline-start: -.5em; border-radius: 50%; background: var(--paper); color: var(--black); display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(30, 26, 20, .4); position: relative; z-index: 1; }
+.pl-date.hol .pl-dnum, .pl-date.hol .pl-text { color: var(--teal); }
+.pl-dnum { white-space: nowrap; }
+/* a month of habits */
+.pl-htrack { height: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--cell); }
+.pl-ht { display: grid; grid-template-columns: calc(var(--cell) * 1.5) repeat(var(--n), minmax(0, 1fr)); grid-template-rows: calc(var(--cell) * 2); grid-auto-rows: var(--cell); align-content: start; }
+.pl-ht-name { display: flex; align-items: flex-end; justify-content: center; padding: 0 .1em .25em; font-size: max(11px, 1em); line-height: 1.05; text-align: center; overflow: hidden; }
+.pl-ht.many .pl-ht-name span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.pl-ht-add { align-self: end; padding-bottom: .3em; font-family: var(--ui); font-size: max(10.5px, .78em); font-weight: 700; color: var(--teal); }
+.pl-ht-day { display: flex; align-items: center; gap: .3em; padding-inline-start: .15em; }
+.pl-ht-day b { font-family: var(--display); font-size: 1.2em; min-width: 1.1em; text-align: center; }
+.pl-ht-day i { font-style: normal; font-size: .8em; color: #6A655E; }
+.pl-ht-day.today b { color: var(--mag); }
+.pl-ht-cell { box-shadow: inset 0 0 0 .035em rgba(30, 29, 28, .55); }
+.pl-ht-cell.sat, .pl-ht-day.sat { background: rgba(46, 44, 42, .06); }
+.pl-ht-cell.on { background: var(--c); }
+.month-row { display: flex; align-items: center; justify-content: space-between; }
+.month-name { font-size: 18px; }
+.daygrid button.taken { background: none; box-shadow: none; color: var(--teal); }
 /* holidays and events that run over several days */
 .pl-hol { font-family: var(--ui); font-style: normal; font-size: max(9.5px, .72em); font-weight: 700; line-height: 1.15; color: var(--teal); }
 .pl-evtag { font-family: var(--ui); font-style: normal; font-size: max(9.5px, .72em); font-weight: 700; line-height: 1.5; padding: 0 .5em; border-radius: 1em; color: var(--black); white-space: nowrap; }
@@ -373,7 +392,6 @@ p { margin: 0; }
 .pl-mini { flex: none; width: 7.35em; display: grid; grid-template-columns: repeat(7, 1.05em); font-family: var(--ui); text-align: center; padding: 0; }
 .pl-mini b, .pl-mini i { font-size: .68em; line-height: 1.55em; height: 1.55em; font-style: normal; }
 .pl-mini b { font-weight: 700; color: #6A655E; }
-.pl-mini i.has { background: var(--mag); color: #fff; border-radius: 50%; font-weight: 700; }
 .pl-mini i.now { box-shadow: inset 0 0 0 .1em var(--black); border-radius: 50%; }
 .pl-yitems { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pl-date { align-items: baseline; gap: .35em; }

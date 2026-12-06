@@ -15,7 +15,7 @@ const KINDS = [
   { id: 'week', name: 'שבוע', sub: 'שבעה ימים ומעקב הרגלים', d: 'M4 5h16v14H4zM4 10h16M4 15h16M12 5v14' },
   { id: 'month', name: 'חודש', sub: 'לוח של חודש שלם', d: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4' },
   { id: 'year', name: 'תכנון שנתי', sub: 'תאריכים לחודשים הבאים', d: 'M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z' },
-  { id: 'list', name: 'רשימה', sub: 'ספרים, רעיונות, מידע חשוב', d: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01' },
+  { id: 'list', name: 'רשימה או מעקב', sub: 'ספרים, רעיונות, הרגלים', d: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01' },
   { id: 'blank', name: 'דף ריק', sub: 'בלי כלום, להתחיל חופשי', d: 'M6 3h9l4 4v14H6zM15 3v4h4', dashed: true },
 ];
 const LISTS = ['ספרים לקרוא', 'סדרות וסרטים', 'רעיונות', 'מקומות לטייל', 'מתנות', 'דברים טובים שקרו', 'מידע חשוב', 'רמזים לסיסמאות'];
@@ -27,6 +27,7 @@ async function createPage(kind, opts) {
   if (kind === 'year' && !opts) return yearSheet();
   if (kind === 'month' && !opts) return monthSheet();
   if (kind === 'week' && !opts) return weekSheet();
+  if (kind === 'day' && !opts) return daySheet();
   if (kind === 'list' && !opts) return listSheet();
   let made = 0;
   const make = async (o) => {
@@ -45,14 +46,63 @@ async function createPage(kind, opts) {
   pos = insertAt == null ? count : insertAt + 1; insertAt = null; sessionStorage.setItem('smudge-pos', pos);
   location.hash = (isArt(first) ? '#/s/' : '#/p/') + first.id;
 }
+// The month the notebook is in at the place where the new page will go: taken from the nearest dated page before it.
+async function contextMonth() {
+  const pages = await store.pages(), at = insertAt == null ? pages.length : insertAt;
+  for (let i = at - 1; i >= 0; i--) {
+    const p = pages[i], d = p.data; if (!d) continue;
+    if (p.kind === 'month' || p.kind === 'habits') return new Date(d.y, d.m, 1);
+    if (p.kind === 'week') { const [y, m, dd] = d.start.split('-').map(Number), x = new Date(y, m - 1, dd + 3); return new Date(x.getFullYear(), x.getMonth(), 1); }
+    if (p.kind === 'day') { const [y, m] = d.date.split('-').map(Number); return new Date(y, m - 1, 1); }
+  }
+  const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), 1);
+}
+// Which day to open: a day of the month the notebook is in, and any other month by the arrows.
+async function daySheet() {
+  const now = new Date(), have = new Set((await store.pages()).filter((p) => p.kind === 'day').map((p) => p.data.date));
+  const key = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  let month = await contextMonth(), pick = 0;
+  const grid = h('div', { class: 'daygrid' }), label = h('b', { class: 'month-name' });
+  const choose = () => { // today if it is this month and free; otherwise the day after the last one that has a page
+    const y = month.getFullYear(), m = month.getMonth(), n = new Date(y, m + 1, 0).getDate(), free = (d) => d >= 1 && d <= n && !have.has(key(y, m, d));
+    let start = now.getFullYear() === y && now.getMonth() === m ? now.getDate() : 1;
+    for (let d = n; d >= 1; d--) if (have.has(key(y, m, d))) { start = Math.max(start, d + 1); break; }
+    pick = 0; for (let d = start; d <= n; d++) if (free(d)) { pick = d; break; } if (!pick) for (let d = 1; d <= n; d++) if (free(d)) { pick = d; break; }
+  };
+  const paint = () => {
+    const y = month.getFullYear(), m = month.getMonth(), n = new Date(y, m + 1, 0).getDate();
+    label.textContent = `${MONTHS_HE[m]} ${y}`;
+    grid.replaceChildren(...['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'].map((l) => h('span', {}, l)), ...Array.from({ length: month.getDay() }, () => h('span', {})),
+      ...Array.from({ length: n }, (_, i) => { const d = i + 1, taken = have.has(key(y, m, d)); return h('button', { type: 'button', class: (d === pick ? 'on' : '') + (taken ? ' taken' : ''), disabled: taken, title: taken ? 'כבר במחברת' : null, 'aria-pressed': String(d === pick), onclick: () => { pick = d; paint(); } }, taken ? '✓' : String(d)); }));
+  };
+  const turn = (by) => { month = new Date(month.getFullYear(), month.getMonth() + by, 1); choose(); paint(); };
+  choose(); paint();
+  sheet('איזה יום?', h('div', { class: 'helpers' },
+    h('div', { class: 'month-row' }, h('button', { class: 'icon-btn', 'aria-label': 'החודש הקודם', onclick: () => turn(-1) }, svg('M9 5l7 7-7 7', 20)), label, h('button', { class: 'icon-btn', 'aria-label': 'החודש הבא', onclick: () => turn(1) }, svg('M15 5l-7 7 7 7', 20))),
+    grid, have.size ? h('p', { class: 'muted' }, 'ימים עם ✓ כבר נמצאים במחברת.') : null,
+    h('button', { class: 'btn primary', onclick: () => { if (!pick) return; closeSheet(); createPage('day', { date: new Date(month.getFullYear(), month.getMonth(), pick, 12).getTime() }); } }, 'לפתוח את היום')));
+}
+// A month of habit tracking, on a page of its own.
+async function habitSheet() {
+  const base = await contextMonth(), months = Array.from({ length: 12 }, (_, i) => new Date(base.getFullYear(), base.getMonth() + i, 1));
+  let pick = 0; const chips = h('div', { class: 'chips' });
+  const paint = () => chips.replaceChildren(...months.map((d, i) => h('button', { class: 'chip' + (i === pick ? ' on' : ''), 'aria-pressed': String(i === pick), onclick: () => { pick = i; paint(); } }, `${MONTHS_HE[d.getMonth()]} ${d.getFullYear()}`)));
+  paint();
+  sheet('מעקב הרגלים חודשי', h('div', { class: 'helpers' },
+    h('p', { class: 'muted' }, 'עמוד שלם לחודש אחד: ההרגלים למעלה, הימים לאורך העמוד, ומסמנים ריבוע בכל יום שבו זה קרה.'),
+    h('b', {}, 'לאיזה חודש?'), chips,
+    h('button', { class: 'btn primary', onclick: () => { closeSheet(); createPage('habits', { y: months[pick].getFullYear(), m: months[pick].getMonth() }); } }, 'לפתוח את המעקב')));
+}
 // Which week to open: this week, or the next one that has no page yet.
 async function weekSheet() {
-  const now = new Date(), sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-  const weeks = Array.from({ length: 9 }, (_, i) => new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + (i - 1) * 7));
+  const now = new Date(), ctx = await contextMonth(), here = ctx.getFullYear() === now.getFullYear() && ctx.getMonth() === now.getMonth();
+  // around today when the notebook is in the current month; otherwise the weeks of the month it is in
+  const anchor = here ? now : ctx, sunday = new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() - anchor.getDay());
+  const weeks = Array.from({ length: 9 }, (_, i) => new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + (i - (here ? 1 : 0)) * 7));
   const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const have = new Set((await store.pages()).filter((p) => p.kind === 'week').map((p) => p.data.start)), taken = (d) => have.has(key(d));
-  let pick = weeks.findIndex((d, i) => i >= 1 && !taken(d)); if (pick < 0) pick = 1; const chips = h('div', { class: 'chips' });
-  const name = (d, i) => { const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6), r = `\u2066${d.getDate()}.${d.getMonth() + 1}–${e.getDate()}.${e.getMonth() + 1}\u2069`; return i === 1 ? `השבוע · ${r}` : i === 0 ? `שבוע שעבר · ${r}` : i === 2 ? `שבוע הבא · ${r}` : r; };
+  const from = here ? 1 : 0; let pick = weeks.findIndex((d, i) => i >= from && !taken(d)); if (pick < 0) pick = from; const chips = h('div', { class: 'chips' });
+  const name = (d, i) => { const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6), r = `\u2066${d.getDate()}.${d.getMonth() + 1}–${e.getDate()}.${e.getMonth() + 1}\u2069`; return !here ? r : i === 1 ? `השבוע · ${r}` : i === 0 ? `שבוע שעבר · ${r}` : i === 2 ? `שבוע הבא · ${r}` : r; };
   const paint = () => chips.replaceChildren(...weeks.map((d, i) => h('button', { class: 'chip' + (i === pick ? ' on' : ''), disabled: taken(d), 'aria-pressed': String(i === pick), title: taken(d) ? 'כבר במחברת' : null, onclick: () => { pick = i; paint(); } }, taken(d) ? '✓ ' : '', name(d, i))));
   paint();
   sheet('איזה שבוע?', h('div', { class: 'helpers' },
@@ -91,7 +141,9 @@ function listSheet() {
     h('p', { class: 'muted' }, 'עמוד לנושא אחד שממשיך להתמלא לאורך השנה. מוסיפים שורה אחרי שורה. מי שרוצה יכול לשים סימן לפני שורה (משימה, הערה ועוד).'),
     h('b', {}, 'על מה הרשימה?'),
     h('div', { class: 'chips' }, ...LISTS.map((name) => h('button', { type: 'button', class: 'chip', onclick: () => go(name) }, name))),
-    input, h('button', { class: 'btn primary', type: 'submit' }, 'לפתוח את הרשימה')));
+    input, h('button', { class: 'btn primary', type: 'submit' }, 'לפתוח את הרשימה'),
+    h('b', {}, 'או עמוד מעקב'),
+    h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); habitSheet(); } }, 'מעקב הרגלים חודשי')));
 }
 
 // ---------- what is on a page, in two parts: under the journal's writing, and over it ----------
@@ -194,7 +246,7 @@ async function home() {
       n ? h('button', { class: 'link-btn', onclick: indexSheet }, svg('M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', 16), 'כל העמודים') : null,
       pos === 0 ? h('button', { class: 'link-btn', onclick: () => coverSheet(() => { if (pos === 0) show(0); }) }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', 16), 'לעצב את הכריכה') : null,
       pos <= n && n ? h('button', { class: 'link-btn', onclick: addHere }, svg('M12 5v14M5 12h14', 16), pos === 0 ? 'להוסיף עמוד בהתחלה' : 'להוסיף עמוד אחריו') : null,
-      page && n > 1 ? h('button', { class: 'link-btn', onclick: moveSheet }, svg('M8 7l-4 4 4 4M4 11h16M16 13l4 4-4 4', 16), 'להזיז את העמוד') : null].filter(Boolean));
+      page ? h('button', { class: 'link-btn', onclick: moveSheet }, svg('M8 7l-4 4 4 4M4 11h16M16 13l4 4-4 4', 16), 'להזיז או למחוק') : null].filter(Boolean));
     getCover().then((cv) => book.style.setProperty('--cover', cv.color));
   }
   // A new page right here: after the page on show, or first in the notebook when the cover is closed.
@@ -204,12 +256,14 @@ async function home() {
   }
   function moveSheet() {
     const page = pages[pos - 1], to = async (index) => { closeSheet(); await store.placePage(page, index); pos = clamp(index, 0, n - 1) + 1; sessionStorage.setItem('smudge-pos', pos); document.removeEventListener('keydown', onKey); await home(); toast(`העמוד עכשיו במקום ${pos}`); };
-    sheet('להזיז את העמוד', h('div', { class: 'helpers' },
+    const again = async () => { document.removeEventListener('keydown', onKey); await home(); };
+    sheet('העמוד הזה', h('div', { class: 'helpers' },
       h('p', { class: 'muted' }, `${titleOf(page)} נמצא עכשיו במקום ${pos} מתוך ${n}.`),
       h('button', { class: 'btn', disabled: pos === 1, onclick: () => to(0) }, 'לתחילת המחברת'),
       h('button', { class: 'btn', disabled: pos === 1, onclick: () => to(pos - 2) }, 'מקום אחד לכיוון ההתחלה'),
       h('button', { class: 'btn', disabled: pos === n, onclick: () => to(pos) }, 'מקום אחד לכיוון הסוף'),
-      h('button', { class: 'btn', disabled: pos === n, onclick: () => to(n - 1) }, 'לסוף המחברת')));
+      h('button', { class: 'btn', disabled: pos === n, onclick: () => to(n - 1) }, 'לסוף המחברת'),
+      h('button', { class: 'btn danger', onclick: async () => { closeSheet(); if (!(await confirmSheet('למחוק את העמוד?', `${titleOf(page)} וכל מה שיש בו יימחקו מהמחברת. אי אפשר לשחזר.`, 'למחוק'))) return; await store.delPage(page.id); pos = Math.max(0, pos - 1); sessionStorage.setItem('smudge-pos', pos); await again(); toast('העמוד נמחק'); } }, 'למחוק את העמוד')));
   }
   function go(d) { const np = clamp(pos + d, 0, n + 1); if (np === pos) return; pos = np; show(d); }
   function jump(i) { closeSheet(); const d = i - pos; if (!d) return; pos = i; show(d > 0 ? 1 : -1); }
@@ -289,7 +343,8 @@ async function pageView(id) {
   let timer, gone = false; // once the page is deleted nothing may save it again
   const persist = async () => { if (gone) return; page.thumb = await plannerThumb(page, P); page.touched = Date.now(); await store.putPage(page); };
   let editing = null; // while the page is being arranged: { sel: the chosen block }
-  const draw = () => renderPlanner(body, page, { onchange: () => { clearTimeout(timer); timer = setTimeout(persist, 500); }, onrender: room, edit: editing });
+  const barTitle = h('span', { class: 'bar-title' }, titleOf(page));
+  const draw = () => renderPlanner(body, page, { onchange: () => { clearTimeout(timer); timer = setTimeout(persist, 500); barTitle.textContent = titleOf(page); }, onrender: room, edit: editing });
   await draw();
   // dates written ahead in a yearly plan can be pulled into the month's own page at any time
   const pull = h('button', { class: 'pull-btn', hidden: true });
@@ -343,7 +398,7 @@ async function pageView(id) {
   app.replaceChildren(h('div', { class: 'studio' },
     h('header', { class: 'bar' },
       h('a', { class: 'bar-back', href: '#/' }, svg('M9 5l7 7-7 7', 18), 'המחברת'),
-      h('span', { class: 'bar-title' }, titleOf(page)),
+      barTitle,
       h('div', { class: 'bar-actions' }, pageRange(page) ? h('button', { class: 'bar-btn', onclick: () => eventsSheet(pageRange(page), draw) }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4M7 15h10', 20), 'אירועים') : null, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { gone = true; clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
     pull, stage, fab, editBar));
   ro.observe(stage); fit();

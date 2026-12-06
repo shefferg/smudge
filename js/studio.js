@@ -62,11 +62,16 @@ export async function openStudio(root, page, { onExit }) {
   const redoBtn = h('button', { class: 'bar-btn', onclick: () => eng.redo() }, svg('M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3', 20), 'שחזור');
   const paintBar = () => { undoBtn.disabled = !eng.undoStack.length; redoBtn.disabled = !eng.redoStack.length; };
   const exit = async () => { clearTimeout(timer); if (eng.piece) eng.glue(); await save(); onExit(); };
+  const removePage = async () => {
+    if (!(await confirmSheet(cover ? 'לנקות את הכריכה?' : 'למחוק את העמוד?', cover ? 'כל מה שיצרת על הכריכה יימחק. הצבע והתווית נשארים.' : 'העמוד וכל מה שיצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', cover ? 'לנקות' : 'למחוק'))) return;
+    clearTimeout(timer); await saving; gone = true; await store.delPage(page.id); onExit();
+  };
   const bar = h('header', { class: 'bar' },
     h('button', { class: 'bar-back', onclick: exit }, svg('M9 5l7 7-7 7', 18), 'המחברת'),
     h('span', { class: 'bar-title' }, cover ? 'הכריכה' : planner ? plannerTitle(page) : (page.title || 'עמוד יצירה')),
     h('div', { class: 'bar-actions' }, undoBtn, redoBtn,
-      h('button', { class: 'bar-btn', onclick: helpers }, svg('M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0M16 5v4M10 10v4M18 15v4', 20), 'עוזרים')));
+      h('button', { class: 'bar-btn', onclick: helpers }, svg('M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0M16 5v4M10 10v4M18 15v4', 20), 'עוזרים'),
+      planner || cover ? null : h('button', { class: 'bar-btn', onclick: removePage }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה')));
 
   // ---- layers: the tabs follow the stack, from the bottom (first) to the top (last) ----
   function goLayer(i) { if (i === eng.active) return; if (eng.piece) eng.glue(); eng.setLayer(i); setTool(toolOf(i), true); paintLayers(); paintTray(); }
@@ -214,7 +219,7 @@ export async function openStudio(root, page, { onExit }) {
       h('button', { class: 'btn', onclick: layersSheet }, 'סדר השכבות'),
       h('button', { class: 'btn', onclick: () => { closeSheet(); eng.clearLayer(); toast('השכבה נוקתה. אפשר לבטל'); } }, `לנקות את שכבת ${kindOf().name}`),
       h('button', { class: 'btn', onclick: async () => { closeSheet(); const blob = await new Promise((r) => eng.flat(1).toBlob(r, 'image/png')); const a = h('a', { href: URL.createObjectURL(blob), download: 'smudge-page.png' }); document.body.append(a); a.click(); a.remove(); } }, 'לשמור את העמוד כתמונה'),
-      h('button', { class: 'btn danger', onclick: async () => { closeSheet(); if (await confirmSheet(cover ? 'לנקות את הכריכה?' : 'למחוק את העמוד?', cover ? 'כל מה שיצרת על הכריכה יימחק. הצבע והתווית נשארים.' : 'העמוד וכל מה שיצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', cover ? 'לנקות' : 'למחוק')) { clearTimeout(timer); await saving; gone = true; await store.delPage(page.id); onExit(); } } }, cover ? 'לנקות את הכריכה' : 'למחוק את העמוד')));
+      h('button', { class: 'btn danger', onclick: () => { closeSheet(); removePage(); } }, cover ? 'לנקות את הכריכה' : 'למחוק את העמוד')));
   }
 
   // ---- layout ----
