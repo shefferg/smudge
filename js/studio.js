@@ -44,18 +44,18 @@ export async function openStudio(root, page, { onExit }) {
   eng.color = PALETTES[palette].colors[0];
 
   // ---- saving ----
-  let timer, saving = Promise.resolve(), gone = false; // once the page is deleted nothing may save it again
+  let timer, saving = Promise.resolve(), gone = false, stale = false; // stale: the order of the layers changed, so the page's picture has to be made again // once the page is deleted nothing may save it again
   const save = () => (saving = saving.then(async () => {
     if (gone) return;
     const n = await eng.save((id, blob) => store.putBlob(`${page.id}:${id}`, blob));
-    if (n) { page.thumb = cover ? eng.artOnly(0.5).toDataURL('image/png') : eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
+    if (n || stale) { stale = false; page.thumb = cover ? eng.artOnly(0.5).toDataURL('image/png') : eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
   }));
   // The journal's writing moves out of the way of whatever is glued on the page.
   let roomTimer;
   const makeRoom = () => { if (planner) avoidGlued(ghost, wrap, eng.gluedMask()); };
   eng.onchange = () => { clearTimeout(timer); timer = setTimeout(save, 700); paintBar(); clearTimeout(roomTimer); roomTimer = setTimeout(makeRoom, 120); };
   eng.onpiece = () => paintTray();
-  const saveStack = () => { if (gone) return null; page.stack = { layers: eng.stackDefs, split: eng.split }; makeRoom(); return store.putPage(page); };
+  const saveStack = () => { if (gone) return null; page.stack = { layers: eng.stackDefs, split: eng.split }; stale = true; makeRoom(); clearTimeout(timer); timer = setTimeout(save, 400); return store.putPage(page); };
 
   // ---- top bar ----
   const undoBtn = h('button', { class: 'bar-btn', onclick: () => eng.undo() }, svg('M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3', 20), 'ביטול');

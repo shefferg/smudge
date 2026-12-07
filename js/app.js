@@ -34,7 +34,8 @@ async function createPage(kind, opts) {
     const page = { id: uid(), created: Date.now(), kind: kind === 'blank' ? 'art' : kind, paper: kind === 'art' ? 'plain' : 'dots' };
     if (kind === 'art') page.title = 'עמוד יצירה';
     else if (kind === 'blank') page.title = 'דף ריק';
-    else { page.data = newPlanner(kind, new Date(), o); const look = await store.meta('titlestyle'); if (look) page.data.ts = { ...look }; // the title design chosen last
+    else { page.data = newPlanner(kind, new Date(), o); const look = await store.meta('titlestyle'); if (look) page.data.ts = { ...look };
+      if (kind === 'year') { const mk = await store.meta('yearmark'); if (mk) page.data.mark = { ...mk }; } // the title design chosen last
       const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)), mine = lay === 'mine' && (await store.meta('mylayout-' + kind)); if (mine) page.data.blocks = JSON.parse(JSON.stringify(mine)); else if (lay && lay !== 'mine') page.data.layout = lay; } // a new page takes the layout chosen last time
     if (kind === 'month') { // dates written ahead in a yearly plan arrive on the month's own page
       for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) if (mo.y === page.data.y && mo.m === page.data.m) for (const it of mo.items) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t;
@@ -82,6 +83,24 @@ async function daySheet() {
     h('div', { class: 'month-row' }, h('button', { class: 'icon-btn', 'aria-label': 'החודש הקודם', onclick: () => turn(-1) }, svg('M9 5l7 7-7 7', 20)), label, h('button', { class: 'icon-btn', 'aria-label': 'החודש הבא', onclick: () => turn(1) }, svg('M15 5l-7 7 7 7', 20))),
     grid, have.size ? h('p', { class: 'muted' }, 'ימים עם ✓ כבר נמצאים במחברת.') : null,
     h('button', { class: 'btn primary', onclick: () => { if (!pick) return; closeSheet(); createPage('day', { date: new Date(month.getFullYear(), month.getMonth(), pick, 12).getTime() }); } }, 'לפתוח את היום')));
+}
+// A tracker for a whole year: one thing, a square for every day, coloured from a short legend.
+function ytrackSheet() {
+  const now = new Date(), years = [now.getFullYear(), now.getFullYear() + 1]; let year = now.getMonth() >= 10 ? years[1] : years[0];
+  const READY = [
+    ['מעקב מחזור', [{ name: 'מחזור', c: '#D83A6E' }, { name: 'קל', c: '#F4B6C6' }]],
+    ['מעקב מצב רוח', [{ name: 'ממש טוב', c: '#2B9690' }, { name: 'טוב', c: '#35B8B0' }, { name: 'בסדר', c: '#26356B' }, { name: 'לא משהו', c: '#9C8CC8' }, { name: 'רע', c: '#9C958B' }]],
+    ['מעקב שינה', [{ name: 'ישנתי טוב', c: '#26356B' }, { name: 'ככה ככה', c: '#9C8CC8' }, { name: 'לילה קשה', c: '#9C958B' }]],
+  ];
+  const chips = h('div', { class: 'chips' }), input = h('input', { class: 'field', placeholder: 'או משהו אחר, למשל: ימים בלי סוכר', maxlength: 30, enterkeyhint: 'done' });
+  const paint = () => chips.replaceChildren(...years.map((y) => h('button', { type: 'button', class: 'chip' + (y === year ? ' on' : ''), 'aria-pressed': String(y === year), onclick: () => { year = y; paint(); } }, String(y))));
+  const go = (title, legend) => { closeSheet(); createPage('ytrack', { y: year, title, legend: legend && legend.map((l) => ({ ...l })) }); };
+  paint();
+  sheet('מעקב שנתי', h('form', { class: 'helpers', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (t) go(t); else input.focus(); } },
+    h('p', { class: 'muted' }, 'עמוד אחד לכל השנה: עמודה לכל חודש, ריבוע לכל יום. בוחרים צבע מהמקרא ונוגעים בריבוע. את הצבעים ואת השמות שלהם אפשר לשנות בעמוד עצמו.'),
+    h('b', {}, 'איזו שנה?'), chips, h('b', {}, 'אחרי מה עוקבים?'),
+    ...READY.map(([title, legend]) => h('button', { class: 'btn', type: 'button', onclick: () => go(title, legend) }, title)),
+    input, h('button', { class: 'btn primary', type: 'submit' }, 'לפתוח את המעקב')));
 }
 // A month of habit tracking, on a page of its own.
 async function habitSheet() {
@@ -144,7 +163,8 @@ function listSheet() {
     h('div', { class: 'chips' }, ...LISTS.map((name) => h('button', { type: 'button', class: 'chip', onclick: () => go(name) }, name))),
     input, h('button', { class: 'btn primary', type: 'submit' }, 'לפתוח את הרשימה'),
     h('b', {}, 'או עמוד מעקב'),
-    h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); habitSheet(); } }, 'מעקב הרגלים חודשי')));
+    h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); habitSheet(); } }, 'מעקב הרגלים חודשי'),
+    h('button', { class: 'btn', type: 'button', onclick: () => { closeSheet(); ytrackSheet(); } }, 'מעקב שנתי: דבר אחד לאורך כל השנה')));
 }
 
 // ---------- what is on a page, in two parts: under the journal's writing, and over it ----------
@@ -364,9 +384,19 @@ async function pageView(id) {
       mine ? h('button', { class: 'layout-opt', onclick: async () => { d.blocks = clone(mine); store.setMeta('layout-' + page.kind, 'mine'); closeSheet(); await draw(); persist(); } }, svg('M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.300l6-.7z', 54), h('span', {}, 'הפריסה שלי')) : null);
     paint();
     const habits = page.kind !== 'week' || d.blocks ? null : (() => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(!d.noHabits), onclick: async () => { d.noHabits = !d.noHabits; b.setAttribute('aria-checked', String(!d.noHabits)); await draw(); persist(); } }, h('span', {}, h('b', {}, 'מעקב הרגלים'), h('small', {}, 'הטבלה השחורה בתחתית השבוע')), h('span', { class: 'switch' })); return b; })();
+    const marks = page.kind !== 'year' ? null : h('div', { class: 'helpers' });
+    if (marks) {
+      const setM = async (patch) => { d.mark = { ...(d.mark || {}), ...patch }; store.setMeta('yearmark', d.mark); paintM(); await draw(); persist(); };
+      const paintM = () => { const mk = d.mark || {};
+        marks.replaceChildren(h('b', {}, 'המספרים של תאריכים שיש בהם משהו'),
+          h('div', { class: 'ev-colors wrap' }, h('button', { class: 'ev-color plain' + (!mk.c ? ' on' : ''), 'aria-pressed': String(!mk.c), onclick: () => setM({ c: '' }) }, 'רגיל'),
+            ...['#D83A6E', '#2B9690', '#26356B', '#E9B04A', '#9C8CC8', '#E8532E'].map((c) => h('button', { class: 'ev-color' + (mk.c === c ? ' on' : ''), style: { background: c }, 'aria-label': 'צבע', 'aria-pressed': String(mk.c === c), onclick: () => setM({ c }) }))),
+          h('div', { class: 'chips' }, ...[['', 'עובי רגיל'], ['700', 'מודגש'], ['800', 'עבה']].map(([w, nm]) => h('button', { class: 'chip' + ((mk.w || '') === w ? ' on' : ''), 'aria-pressed': String((mk.w || '') === w), onclick: () => setM({ w }) }, nm)))); };
+      paintM();
+    }
     sheet('איך העמוד בנוי', h('div', { class: 'helpers' },
       h('p', { class: 'muted' }, d.blocks ? 'העמוד הזה סודר ביד. בחירה באחת הפריסות המוכנות תחליף את הסידור. מה שכתוב נשאר.' : 'בוחרים פריסה מוכנה, או מסדרים לבד. מה שכתוב בעמוד נשאר.'),
-      opts, habits,
+      opts, habits, marks,
       h('button', { class: 'btn primary', onclick: () => { closeSheet(); arrange(true); } }, 'לסדר את העמוד בעצמי')));
   }
   // Arranging by hand: every part of the page can be moved and stretched from dot to dot, removed, or joined by new parts.
