@@ -48,13 +48,14 @@ export async function openStudio(root, page, { onExit }) {
   const save = () => (saving = saving.then(async () => {
     if (gone) return;
     const n = await eng.save((id, blob) => store.putBlob(`${page.id}:${id}`, blob));
-    if (n || stale) { stale = false; page.thumb = cover ? eng.artOnly(0.5).toDataURL('image/png') : eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
+    if (n || stale) { stale = false; page.thumb = cover ? eng.artOnly(0.5).toDataURL('image/png') : eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.thumbSig = JSON.stringify(eng.ids); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
   }));
   // The journal's writing moves out of the way of whatever is glued on the page.
   let roomTimer;
   const makeRoom = () => { if (planner) avoidGlued(ghost, wrap, eng.gluedMask()); };
   eng.onchange = () => { clearTimeout(timer); timer = setTimeout(save, 700); paintBar(); clearTimeout(roomTimer); roomTimer = setTimeout(makeRoom, 120); };
   eng.onpiece = () => paintTray();
+  if (page.stack && page.thumb && page.thumbSig !== JSON.stringify(eng.ids)) { stale = true; timer = setTimeout(save, 300); } // its picture shows an older order of the layers
   const saveStack = () => { if (gone) return null; page.stack = { layers: eng.stackDefs, split: eng.split }; stale = true; makeRoom(); clearTimeout(timer); timer = setTimeout(save, 400); return store.putPage(page); };
 
   // ---- top bar ----

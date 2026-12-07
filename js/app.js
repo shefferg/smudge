@@ -4,6 +4,7 @@ import { store, uid } from './store.js';
 import { openStudio } from './studio.js';
 import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS, presetBlocks, sizePlanner, pageRange, eventsSheet } from './planner.js';
 import { maskOf } from './engine.js';
+import { grainOver } from './textures.js';
 import { W, H, mk, pagePaper } from './assets.js';
 
 const app = document.getElementById('app');
@@ -184,7 +185,7 @@ async function parts(page) {
 const COVERS = [['#26354F', 'כחול לילה'], ['#232326', 'שחור'], ['#5C6B3C', 'זית'], ['#B5727B', 'ורוד עתיק'], ['#2F6F68', 'טורקיז עמוק'], ['#B79367', 'קראפט'], ['#7A2E3A', 'בורדו'], ['#C99A2E', 'חרדל']];
 const getCover = async () => ({ color: COVERS[0][0], name: 'היומן שלי', line: String(new Date().getFullYear()), label: true, band: true, ...((await store.meta('cover')) || {}) });
 async function coverLeaf(onopen) {
-  const cv = await getCover(), art = await store.page('cover');
+  const cv = await getCover(), art = await store.page('cover'); if (art) await freshThumb(art);
   return h('button', { class: 'leaf cover', style: { backgroundColor: cv.color }, 'aria-label': 'כריכת המחברת. נגיעה פותחת אותה', onclick: onopen },
     art && art.thumb ? h('img', { class: 'cover-art', src: art.thumb, alt: '', draggable: 'false' }) : null,
     cv.band ? h('span', { class: 'elastic' }) : null,
@@ -214,8 +215,20 @@ async function coverSheet(redraw) {
 // Position in the book: 0 is the cover, 1..n are the pages, n + 1 is the next blank page.
 let pos = null;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// The picture of a creation page is kept with the page. If the order of its layers changed after the picture
+// was made, the picture is made again here, from the layers as they are stacked now.
+async function freshThumb(page) {
+  if (!page.stack || !page.thumb) return;
+  const sig = JSON.stringify(page.stack.layers.map((l) => l.id)); if (page.thumbSig === sig) return;
+  const P = await parts(page), cv = mk(W / 2, H / 2), c = cv.getContext('2d'), cover = page.id === 'cover';
+  if (!cover) c.drawImage(pagePaper(page.paper || 'plain'), 0, 0, cv.width, cv.height);
+  c.drawImage(P.under, 0, 0, cv.width, cv.height); c.drawImage(P.over, 0, 0, cv.width, cv.height);
+  if (!cover) grainOver(c, 0.5);
+  page.thumb = cover ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.85); page.thumbSig = sig; await store.putPage(page);
+}
 async function pageFace(page, width) {
   if (isArt(page)) {
+    await freshThumb(page);
     return h('div', { class: 'face ' + (page.paper || 'plain') }, page.thumb ? h('img', { src: page.thumb, alt: titleOf(page), draggable: 'false' }) : h('span', { class: 'face-hint' }, 'עמוד ריק'));
   }
   const P = await parts(page), half = (src, paper) => { const cv = h('canvas', {}); cv.width = W / 2; cv.height = H / 2; const c = cv.getContext('2d'); if (paper) c.drawImage(pagePaper('dots'), 0, 0, cv.width, cv.height); c.drawImage(src, 0, 0, cv.width, cv.height); return cv; };
