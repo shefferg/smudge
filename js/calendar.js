@@ -58,4 +58,21 @@ export const isoOf = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${Stri
 let events;
 export async function getEvents() { if (!events) events = (await store.meta('events')) || []; return events; }
 export async function saveEvents() { events.sort((a, b) => (a.from < b.from ? -1 : 1)); await store.setMeta('events', events); }
-export const eventsOn = (iso, list) => list.filter((e) => e.from <= iso && iso <= e.to);
+// A repeating event: { id, t, c, from, until?, rep: { wd: [weekdays], time?, every: 1 | 2 }, ex?: { 'yyyy-mm-dd': { skip } | { time?, t? } } }.
+// `ex` holds the single times that differ from the series: one that moved, was renamed, or does not take place.
+const sundayOf = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate() - date.getDay(), 12);
+// Everything that happens on one date: events that run over it, and the turn of each repeating event that falls on it.
+// A repeating event comes back as a copy carrying that day's own details, `occ` (the date) and `src` (the series).
+export function eventsOn(iso, list) {
+  const out = []; let date;
+  for (const e of list) {
+    if (!e.rep) { if (e.from <= iso && iso <= e.to) out.push(e); continue; }
+    if (iso < e.from || (e.until && iso > e.until)) continue;
+    if (!date) { const [y, m, d] = iso.split('-').map(Number); date = new Date(y, m - 1, d, 12); }
+    if (!e.rep.wd.includes(date.getDay())) continue;
+    if (e.rep.every === 2) { const [y, m, d] = e.from.split('-').map(Number), weeks = Math.round((sundayOf(date) - sundayOf(new Date(y, m - 1, d, 12))) / (7 * DAY)); if (weeks % 2) continue; }
+    const x = (e.ex || {})[iso]; if (x && x.skip) continue;
+    out.push({ ...e, t: (x && x.t) || e.t, time: x && x.time !== undefined ? x.time : e.rep.time || '', occ: iso, changed: !!x, src: e });
+  }
+  return out.sort((a, b) => (a.time || '') < (b.time || '') ? -1 : (a.time || '') > (b.time || '') ? 1 : 0);
+}

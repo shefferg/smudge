@@ -68,7 +68,11 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   const uniq = (els) => { const seen = new Set(); return els.filter((e) => !seen.has(e.textContent) && seen.add(e.textContent)); };
   const tagsOf = (...dates) => uniq(dates.flatMap((x) => [
     ...holidaysOn(x.getFullYear(), x.getMonth(), x.getDate(), hsets).map((n) => h('em', { class: 'pl-hol' }, n)),
-    ...eventsOn(isoOf(x.getFullYear(), x.getMonth(), x.getDate()), evs).map((e) => h('em', { class: 'pl-evtag', style: { background: e.c } }, e.t))]));
+    ...eventsOn(isoOf(x.getFullYear(), x.getMonth(), x.getDate()), evs).filter((e) => !e.rep).map((e) => h('em', { class: 'pl-evtag', style: { background: e.c } }, e.t))]));
+  // the turns of repeating events on these dates, each a line of its own: the hour, and what it is
+  const occOf = (...dates) => dates.flatMap((x) => eventsOn(isoOf(x.getFullYear(), x.getMonth(), x.getDate()), evs).filter((e) => e.rep));
+  const occRows = (...dates) => occOf(...dates).map((o) => h('div', { class: 'pl-item pl-occ' }, h('span', { class: 'pl-otime', style: { background: o.c } }, o.time || '↻'),
+    readonly ? h('span', { class: 'pl-text' }, o.t) : h('button', { class: 'pl-text', onclick: () => occSheet(o) }, o.t)));
   const glyphOf = (it) => { if (it.k === 'p') return ''; const k = key.find((x) => x.id === it.k) || key[0]; return k.task ? ['•', '✓', '←'][it.s || 0] : k.g; };
   const redraw = () => renderPlanner(root, page, { readonly: edit ? false : readonly, onchange, onrender, edit });
   const changed = () => { onchange(); redraw(); };
@@ -103,9 +107,9 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       it ? h('button', { class: 'btn danger', type: 'button', onclick: () => { closeSheet(); list.splice(list.indexOf(it), 1); changed(); } }, 'למחוק את השורה') : null));
     setTimeout(() => input.focus(), 50);
   }
-  const box = (title, num, list, extra = '', tags = []) => h('div', { class: 'pl-box ' + extra },
+  const box = (title, num, list, extra = '', tags = [], lead = []) => h('div', { class: 'pl-box ' + extra },
     h('div', { class: 'pl-boxhead' }, num != null ? h('span', { class: 'pl-num' }, String(num)) : null, h('span', { class: 'pl-day' }, title), tags.length ? h('span', { class: 'pl-tags' }, ...tags) : null, h('span', { class: 'pl-gap' }), addButton(list)),
-    ...list.map((it) => itemRow(list, it)),
+    ...lead, ...list.map((it) => itemRow(list, it)),
     extra.includes('tall') && !list.length ? h('p', { class: 'pl-empty' }, readonly ? 'עוד אין כאן כלום' : 'עוד אין כאן כלום. כל שורה היא דבר אחד. נגיעה בשורה עורכת אותה.') : null,
     extra.includes('tall') && !readonly ? h('button', { class: 'pl-addline', onclick: () => lineSheet(list) }, '+ שורה חדשה') : null);
 
@@ -128,7 +132,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       ...Array.from({ length: n }, (_, i) => { const hol = holidaysOn(mo.y, mo.m, i + 1, hsets)[0];
         return h('i', { class: (hol ? 'hol' : '') + (now.getFullYear() === mo.y && now.getMonth() === mo.m && now.getDate() === i + 1 ? ' now' : ''), title: hol || null }, String(i + 1)); }));
     const rows = [], mIso = [isoOf(mo.y, mo.m, 1), isoOf(mo.y, mo.m, n)], dm = (x) => { const [, mm, dd] = x.split('-').map(Number); return `${dd}.${mm}`; }, dayOf = (x) => Number(x.split('-')[2]);
-    for (const e of evs) if (e.from <= mIso[1] && e.to >= mIso[0]) { const inside = e.from >= mIso[0] && e.to <= mIso[1];
+    for (const e of evs) if (!e.rep && e.from <= mIso[1] && e.to >= mIso[0]) { const inside = e.from >= mIso[0] && e.to <= mIso[1];
       rows.push({ d: e.from >= mIso[0] ? dayOf(e.from) : 1, label: !inside ? `${dm(e.from)}–${dm(e.to)}` : e.from === e.to ? String(dayOf(e.from)) : `${dayOf(e.from)}–${dayOf(e.to)}`, t: e.t, open: () => eventsSheet(pageRange(page), redraw) }); }
     for (const it of mo.items) rows.push({ d: it.d, label: String(it.d), t: it.t, open: async () => { const v = await ask(`${it.d} ב${MONTHS[mo.m]}`, { value: it.t, ok: 'שמירה' }); if (v === null) return; if (!v) mo.items.splice(mo.items.indexOf(it), 1); else it.t = v; changed(); } });
     rows.sort((a, z) => a.d - z.d);
@@ -137,6 +141,21 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       h('div', { class: 'pl-ybody' }, mini, h('div', { class: 'pl-yitems' }, ...rows.map((r) => h('div', { class: 'pl-item pl-date' + (r.hol ? ' hol' : '') }, h('span', { class: 'pl-dnum' }, ltr(r.label)),
         r.open && !readonly ? h('button', { class: 'pl-text', onclick: r.open }, r.t) : h('span', { class: 'pl-text' }, r.t))))));
   };
+
+  // One turn of a repeating event: change just this time, or go on to the whole series.
+  function occSheet(o) {
+    const e = o.src, x = fromIso(o.occ), keep = async () => { await saveEvents(); closeSheet(); await onchange(); redraw(); };
+    const time = h('input', { class: 'field', type: 'time', 'aria-label': 'שעה' }), name = h('input', { class: 'field', maxlength: 40 }); time.value = o.time || ''; name.value = o.t;
+    sheet(o.t, h('div', { class: 'helpers' },
+      h('p', { class: 'muted' }, `יום ${DAYS[x.getDay()]}, ${x.getDate()} ב${MONTHS[x.getMonth()]}.${o.changed ? ' הפעם הזאת שונה משאר הסדרה.' : ''}`),
+      h('b', {}, 'רק הפעם הזאת'),
+      h('div', { class: 'ev-dates' }, h('label', {}, 'שעה', time), h('label', {}, 'שם', name)),
+      h('button', { class: 'btn primary', onclick: () => { const dif = {}, t = name.value.trim(); if (time.value !== (e.rep.time || '')) dif.time = time.value; if (t && t !== e.t) dif.t = t; e.ex = e.ex || {}; if (Object.keys(dif).length) e.ex[o.occ] = dif; else delete e.ex[o.occ]; keep(); } }, 'לשמור רק לפעם הזאת'),
+      h('button', { class: 'btn', onclick: () => { e.ex = e.ex || {}; e.ex[o.occ] = { skip: true }; keep(); } }, 'הפעם זה לא מתקיים'),
+      o.changed ? h('button', { class: 'btn', onclick: () => { delete e.ex[o.occ]; keep(); } }, 'להחזיר את הפעם הזאת לרגיל') : null,
+      h('b', {}, 'כל הסדרה'),
+      h('button', { class: 'btn', onclick: () => { closeSheet(); eventsSheet(pageRange(page), async () => { await onchange(); redraw(); }, e); } }, 'לשנות את כל הפעמים')));
+  }
 
   // The look of the title: its style, colour and side of the page. The words can be changed in the same place.
   async function titleSheet() {
@@ -207,9 +226,11 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     },
     day(b) { // one day of the week
       const a = fromIso(d.start), day = addDays(a, b.i), isToday = b.i < 5 ? iso(day) === todayIso : (iso(day) === todayIso || iso(addDays(day, 1)) === todayIso);
-      return box(b.i < 5 ? DAYS[b.i] : 'שישי ושבת', day.getDate(), d.days[b.i], isToday ? 'today' : '', b.i < 5 ? tagsOf(day) : tagsOf(day, addDays(day, 1)));
+      const both = b.i < 5 ? [day] : [day, addDays(day, 1)];
+      return box(b.i < 5 ? DAYS[b.i] : 'שישי ושבת', day.getDate(), d.days[b.i], isToday ? 'today' : '', tagsOf(...both), occRows(...both));
     },
-    box: (b) => box(b.title || '', b.num ? dateNum() : null, listOf(b), b.open ? 'tall' : ''),
+    // on a day page the day's repeating events head its main list, unless the page shows them by the hour
+    box: (b) => box(b.title || '', b.num ? dateNum() : null, listOf(b), b.open ? 'tall' : '', [], page.kind === 'day' && b.num && !blocks.some((k) => k.t === 'hours') ? occRows(fromIso(d.date)) : []),
     habits() {
       d.habits = d.habits || [{ name: 'מים', on: [0, 0, 0, 0, 0, 0, 0] }];
       return h('div', { class: 'pl-habits' },
@@ -225,21 +246,22 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       return h('div', { class: 'pl-hours' }, ...Array.from({ length: 16 }, (_, i) => i + 7).map((hr) => h('button', { class: 'pl-hour', onclick: async () => {
         if (readonly) return; const v = await ask(`${hr}:00`, { value: d.hours[hr] || '', placeholder: 'מה קורה בשעה הזאת?', ok: 'שמירה' }); if (v === null) return;
         if (v) d.hours[hr] = v; else delete d.hours[hr]; changed();
-      } }, h('b', {}, String(hr).padStart(2, '0')), h('span', {}, d.hours[hr] || ''))));
+      } }, h('b', {}, String(hr).padStart(2, '0')), ...occOf(fromIso(d.date)).filter((o) => parseInt(o.time, 10) === hr).map((o) => h('em', { class: 'pl-evtag', style: { background: o.c } }, `${o.time} ${o.t}`)), h('span', {}, d.hours[hr] || ''))));
     },
     month() {
       const first = new Date(d.y, d.m, 1), n = new Date(d.y, d.m + 1, 0).getDate(), cells = [];
       for (let i = 0; i < first.getDay(); i++) cells.push(h('div', { class: 'pl-mcell off' }));
       for (let day = 1; day <= n; day++) cells.push(h('button', { class: 'pl-mcell' + (today.getFullYear() === d.y && today.getMonth() === d.m && today.getDate() === day ? ' today' : ''), onclick: () => cellEdit(day) },
         h('span', { class: 'pl-mnum' }, String(day)), ...holidaysOn(d.y, d.m, day, hsets).slice(0, 1).map((nm) => h('span', { class: 'pl-hol' }, nm)), d.cells[day] ? h('span', { class: 'pl-mtext' }, d.cells[day]) : null,
-        ...eventsOn(isoOf(d.y, d.m, day), evs).slice(0, 2).map((e, k) => { const iso2 = isoOf(d.y, d.m, day); return h('i', { class: 'pl-ev' + (e.from === iso2 ? ' start' : '') + (e.to === iso2 ? ' end' : ''), style: { background: e.c, bottom: `${0.15 + k * 1.1}em` } }, e.from === iso2 || day === 1 || cells.length % 7 === 0 ? h('b', {}, e.t) : null); })));
+        ...eventsOn(isoOf(d.y, d.m, day), evs).filter((e) => e.rep).slice(0, 2).map((o) => h('span', { class: 'pl-rec', style: { background: o.c } }, `${o.time ? o.time + ' ' : ''}${o.t}`)),
+        ...eventsOn(isoOf(d.y, d.m, day), evs).filter((e) => !e.rep).slice(0, 2).map((e, k) => { const iso2 = isoOf(d.y, d.m, day); return h('i', { class: 'pl-ev' + (e.from === iso2 ? ' start' : '') + (e.to === iso2 ? ' end' : ''), style: { background: e.c, bottom: `${0.15 + k * 1.1}em` } }, e.from === iso2 || day === 1 || cells.length % 7 === 0 ? h('b', {}, e.t) : null); })));
       while (cells.length % 7) cells.push(h('div', { class: 'pl-mcell off' }));
       return h('div', { class: 'pl-mwrap' }, h('div', { class: 'pl-mhead' }, ...DAY_LETTERS.map((l) => h('span', {}, l))), h('div', { class: 'pl-month' }, ...cells));
     },
     mlist() { // the month as a running list of its days
       const first = new Date(d.y, d.m, 1), n = new Date(d.y, d.m + 1, 0).getDate();
       return h('div', { class: 'pl-mlist' }, ...Array.from({ length: n }, (_, i) => { const wd = (first.getDay() + i) % 7, isToday = today.getFullYear() === d.y && today.getMonth() === d.m && today.getDate() === i + 1;
-        return h('button', { class: 'pl-mrow' + (wd === 6 ? ' sat' : '') + (isToday ? ' today' : ''), onclick: () => cellEdit(i + 1) }, h('b', {}, String(i + 1)), h('i', {}, DAY_LETTERS[wd]), h('span', {}, d.cells[i + 1] || ''), ...tagsOf(new Date(d.y, d.m, i + 1))); }));
+        return h('button', { class: 'pl-mrow' + (wd === 6 ? ' sat' : '') + (isToday ? ' today' : ''), onclick: () => cellEdit(i + 1) }, h('b', {}, String(i + 1)), h('i', {}, DAY_LETTERS[wd]), h('span', {}, d.cells[i + 1] || ''), ...tagsOf(new Date(d.y, d.m, i + 1)), ...occOf(new Date(d.y, d.m, i + 1)).map((o) => h('em', { class: 'pl-evtag', style: { background: o.c } }, `${o.time ? o.time + ' ' : ''}${o.t}`))); }));
     },
     ymonth: (b) => { const el = monthBox(d.months[b.i]); el.classList.add(b.v || 'cal'); return el; },
     free: () => h('div', { class: 'pl-free' }, edit ? 'מקום פנוי ליצירה' : ''),
@@ -391,32 +413,46 @@ export function pageRange(page) {
   if (page.kind === 'year') { const z = d.months[d.months.length - 1]; return [isoOf(d.months[0].y, d.months[0].m, 1), I(new Date(z.y, z.m + 1, 0))]; }
   return null;
 }
-// Events that run over several days, and which holidays the calendars show. Both belong to the
-// whole notebook: an event appears on every page whose dates it touches.
-export async function eventsSheet(range, onchange) {
+// Events and holidays. An event either runs over several days or repeats on fixed weekdays. Both belong to the
+// whole notebook and show on every page whose dates they touch. `first` opens the sheet on one event's details.
+export async function eventsSheet(range, onchange, first = null) {
   const evs = await getEvents(), body = h('div', { class: 'helpers' });
   const dm = (x) => { const [, mm, dd] = x.split('-').map(Number); return `${dd}.${mm}`; };
   const today = new Date(), start = range ? range[0] : isoOf(today.getFullYear(), today.getMonth(), today.getDate());
-  let editing = null, color = EVENT_COLORS[0];
+  let editing = first, color = EVENT_COLORS[0], mode = first && first.rep ? 'rep' : 'span', days = first && first.rep ? [...first.rep.wd] : [fromIso(start).getDay()], every = first && first.rep ? first.rep.every || 1 : 1;
+  const when = (e) => (e.rep ? `כל ${e.rep.every === 2 ? 'שבועיים ב' : ''}יום ${e.rep.wd.map((w) => DAYS[w]).join(', ')}${e.rep.time ? ' · ' + e.rep.time : ''}` : `⁦${dm(e.from)}–${dm(e.to)}⁩`);
   async function paint() {
-    const on = await holidaySets(), shown = evs.filter((e) => !range || (e.from <= range[1] && e.to >= range[0]));
-    const name = h('input', { class: 'field', placeholder: 'למשל: חופשה בצפון', maxlength: 40, enterkeyhint: 'done' }), from = h('input', { class: 'field', type: 'date', 'aria-label': 'מתאריך' }), to = h('input', { class: 'field', type: 'date', 'aria-label': 'עד תאריך' });
-    name.value = editing ? editing.t : ''; from.value = editing ? editing.from : start; to.value = editing ? editing.to : start; if (editing) color = editing.c;
+    const on = await holidaySets(), shown = evs.filter((e) => !range || (e.rep ? e.from <= range[1] && (!e.until || e.until >= range[0]) : e.from <= range[1] && e.to >= range[0]));
+    const name = h('input', { class: 'field', placeholder: mode === 'rep' ? 'למשל: חוג ציור' : 'למשל: חופשה בצפון', maxlength: 40, enterkeyhint: 'done' }), from = h('input', { class: 'field', type: 'date' }), to = h('input', { class: 'field', type: 'date' }), time = h('input', { class: 'field', type: 'time' });
+    name.value = editing ? editing.t : ''; from.value = editing ? editing.from : start; to.value = editing ? (editing.rep ? editing.until || '' : editing.to) : mode === 'rep' ? '' : start; time.value = editing && editing.rep ? editing.rep.time || '' : ''; if (editing) color = editing.c;
     const swatches = h('div', { class: 'ev-colors' }, ...EVENT_COLORS.map((c) => h('button', { type: 'button', class: 'ev-color' + (c === color ? ' on' : ''), style: { background: c }, 'aria-label': 'צבע', 'aria-pressed': String(c === color), onclick: () => { color = c; [...swatches.children].forEach((b, k) => { b.classList.toggle('on', EVENT_COLORS[k] === c); b.setAttribute('aria-pressed', String(EVENT_COLORS[k] === c)); }); } })));
-    const save = async (e) => {
-      e.preventDefault(); const t = name.value.trim(); if (!t || !from.value || !to.value) { name.focus(); return; }
-      const a = from.value <= to.value ? from.value : to.value, z = from.value <= to.value ? to.value : from.value;
-      if (editing) Object.assign(editing, { t, from: a, to: z, c: color }); else evs.push({ id: Date.now().toString(36), t, from: a, to: z, c: color });
+    const dayChips = h('div', { class: 'chips' }, ...DAYS.map((nm, w) => h('button', { type: 'button', class: 'chip' + (days.includes(w) ? ' on' : ''), 'aria-pressed': String(days.includes(w)), onclick: (ev) => { days = days.includes(w) ? days.filter((q) => q !== w) : [...days, w].sort(); ev.currentTarget.classList.toggle('on', days.includes(w)); ev.currentTarget.setAttribute('aria-pressed', String(days.includes(w))); } }, nm)));
+    const save = async (ev) => {
+      ev.preventDefault(); const t = name.value.trim(); if (!t || !from.value || (mode === 'span' && !to.value) || (mode === 'rep' && !days.length)) { name.focus(); return; }
+      let rec;
+      if (mode === 'rep') rec = { t, c: color, from: from.value, until: to.value && to.value >= from.value ? to.value : null, rep: { wd: [...days], time: time.value, every } };
+      else { const a = from.value <= to.value ? from.value : to.value, z = from.value <= to.value ? to.value : from.value; rec = { t, c: color, from: a, to: z }; }
+      if (editing) { for (const k of ['to', 'until', 'rep']) delete editing[k]; Object.assign(editing, rec); } else evs.push({ id: Date.now().toString(36), ...rec });
       editing = null; await saveEvents(); await onchange(); paint();
     };
+    const off = editing && editing.rep && editing.ex ? Object.entries(editing.ex).sort() : [];
     body.replaceChildren(
       h('b', {}, range ? 'אירועים בתאריכים של העמוד' : 'כל האירועים'),
-      shown.length ? h('div', { class: 'ev-list' }, ...shown.map((e) => h('div', { class: 'ev-row' }, h('i', { style: { background: e.c } }),
-        h('button', { class: 'ev-name', onclick: () => { editing = e; paint(); } }, h('b', {}, e.t), h('small', {}, `⁦${dm(e.from)}–${dm(e.to)}⁩`)),
-        h('button', { class: 'icon-btn', 'aria-label': 'למחוק את האירוע', onclick: async () => { evs.splice(evs.indexOf(e), 1); if (editing === e) editing = null; await saveEvents(); await onchange(); paint(); } }, '×')))) : h('p', { class: 'muted' }, 'עוד אין. אירוע כזה מופיע בכל עמוד שהתאריכים שלו נוגעים בו: שבוע, חודש ותכנון שנתי.'),
-      h('form', { class: 'ev-form', onsubmit: save }, h('b', {}, editing ? 'עריכת האירוע' : 'אירוע חדש של כמה ימים'), name,
-        h('div', { class: 'ev-dates' }, h('label', {}, 'מתאריך', from), h('label', {}, 'עד תאריך', to)), swatches,
-        h('button', { class: 'btn primary', type: 'submit' }, editing ? 'שמירה' : 'להוסיף'), editing ? h('button', { class: 'btn', type: 'button', onclick: () => { editing = null; paint(); } }, 'ביטול העריכה') : null),
+      shown.length ? h('div', { class: 'ev-list' }, ...shown.map((e) => h('div', { class: 'ev-row' + (e === editing ? ' on' : '') }, h('i', { style: { background: e.c } }),
+        h('button', { class: 'ev-name', onclick: () => { editing = e; mode = e.rep ? 'rep' : 'span'; if (e.rep) { days = [...e.rep.wd]; every = e.rep.every || 1; } paint(); } }, h('b', {}, e.t), h('small', {}, when(e))),
+        h('button', { class: 'icon-btn', 'aria-label': 'למחוק את האירוע', onclick: async () => { evs.splice(evs.indexOf(e), 1); if (editing === e) editing = null; await saveEvents(); await onchange(); paint(); } }, '×')))) : h('p', { class: 'muted' }, 'עוד אין. אירוע מופיע בכל עמוד שהתאריכים שלו נוגעים בו.'),
+      h('form', { class: 'ev-form', onsubmit: save }, h('b', {}, editing ? 'עריכת האירוע' : 'אירוע חדש'),
+        editing ? null : h('div', { class: 'chips' }, ...[['span', 'נמשך כמה ימים'], ['rep', 'חוזר בימים קבועים']].map(([m, nm]) => h('button', { type: 'button', class: 'chip' + (mode === m ? ' on' : ''), 'aria-pressed': String(mode === m), onclick: () => { mode = m; paint(); } }, nm))),
+        name,
+        ...(mode === 'rep' ? [h('label', { class: 'field-row' }, 'באילו ימים', dayChips),
+          h('div', { class: 'chips' }, ...[[1, 'כל שבוע'], [2, 'כל שבועיים']].map(([n, nm]) => h('button', { type: 'button', class: 'chip' + (every === n ? ' on' : ''), 'aria-pressed': String(every === n), onclick: (ev) => { every = n; [...ev.currentTarget.parentElement.children].forEach((b, k) => b.classList.toggle('on', k === n - 1)); } }, nm))),
+          h('div', { class: 'ev-dates' }, h('label', {}, 'שעה (לא חובה)', time), h('label', {}, 'החל מתאריך', from)),
+          h('label', { class: 'field-row' }, 'עד תאריך (ריק: בלי סוף)', to)]
+          : [h('div', { class: 'ev-dates' }, h('label', {}, 'מתאריך', from), h('label', {}, 'עד תאריך', to))]),
+        swatches,
+        h('button', { class: 'btn primary', type: 'submit' }, editing ? (editing.rep ? 'לשמור לכל הפעמים' : 'שמירה') : 'להוסיף'),
+        editing ? h('button', { class: 'btn', type: 'button', onclick: () => { editing = null; paint(); } }, 'ביטול העריכה') : null,
+        off.length ? h('div', { class: 'ev-off' }, h('small', {}, 'פעמים ששונות מהסדרה. נגיעה מחזירה לרגיל:'), h('div', { class: 'chips' }, ...off.map(([iso2, x]) => h('button', { type: 'button', class: 'chip', onclick: async () => { delete editing.ex[iso2]; await saveEvents(); await onchange(); paint(); } }, `${dm(iso2)} · ${x.skip ? 'לא מתקיים' : [x.time, x.t].filter(Boolean).join(' ')}`)))) : null),
       h('b', {}, 'חגים שמופיעים בלוחות'),
       ...HOLIDAY_SETS.map(([id, label, note]) => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(on.includes(id)), onclick: async () => { const now = (await holidaySets()).filter((x) => x !== id); if (b.getAttribute('aria-checked') !== 'true') now.push(id); await setHolidaySets(now); b.setAttribute('aria-checked', String(now.includes(id))); await onchange(); } }, h('span', {}, h('b', {}, label), note ? h('small', {}, note) : null), h('span', { class: 'switch' })); return b; }));
   }

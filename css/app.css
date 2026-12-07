@@ -376,6 +376,11 @@ p { margin: 0; }
 .pan.auto { background: #F3F1EB; font-size: 10.5px; font-weight: 700; color: var(--black); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4); }
 .ev-colors.wrap { flex-wrap: wrap; }
 /* holidays and events that run over several days */
+.pl-occ { align-items: center; gap: .35em; }
+.pl-otime { flex: none; font-family: var(--ui); font-size: max(10px, .78em); font-weight: 700; line-height: 1.5; padding: 0 .45em; border-radius: .9em; color: var(--black); direction: ltr; }
+.pl-rec { display: block; font-family: var(--ui); font-size: max(8.5px, .62em); font-weight: 700; line-height: 1.35; padding: 0 .3em; border-radius: .3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--black); margin-top: .1em; }
+.ev-row.on { box-shadow: 0 0 0 2px var(--black); }
+.ev-off { display: flex; flex-direction: column; gap: 6px; }
 .pl-hol { font-family: var(--ui); font-style: normal; font-size: max(9.5px, .72em); font-weight: 700; line-height: 1.15; color: var(--teal); }
 .pl-evtag { font-family: var(--ui); font-style: normal; font-size: max(9.5px, .72em); font-weight: 700; line-height: 1.5; padding: 0 .5em; border-radius: 1em; color: var(--black); white-space: nowrap; }
 .pl-tags { display: inline-flex; align-items: center; gap: .3em; min-width: 0; overflow: hidden; white-space: nowrap; }
