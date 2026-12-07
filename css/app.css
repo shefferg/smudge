@@ -339,17 +339,41 @@ p { margin: 0; }
 /* ---------- the title's design: a style, a colour (--tc) and a side of the page ---------- */
 .pl-banner.al-center { justify-content: center; }
 .pl-banner.al-end { justify-content: flex-end; }
-.ts-tape .pl-tape { background: var(--tc, var(--black)); color: var(--tt, var(--paper)); }
-.ts-washi .pl-tape { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .34) 0 .22em, transparent .22em .62em), var(--tc); color: var(--tt); opacity: .93; transform: rotate(-1deg); clip-path: polygon(0 0, 100% 0, 98.6% 25%, 100% 50%, 98.6% 75%, 100% 100%, 0 100%, 1.4% 75%, 0 50%, 1.4% 25%); }
-.ts-marker .pl-tape { background: linear-gradient(transparent 34%, color-mix(in srgb, var(--tc) 55%, transparent) 34% 90%, transparent 90%); color: var(--black); clip-path: none; transform: none; padding: 0 .35em; }
-.ts-stamp .pl-tape { background: none; color: var(--tc); font-family: var(--display); font-weight: 700; font-size: 2.6em; letter-spacing: .09em; line-height: 1; clip-path: none; transform: none; padding: 0; }
-.ts-under .pl-tape { background: none; color: var(--black); clip-path: none; transform: none; padding: 0 .1em; text-decoration: underline wavy var(--tc); text-decoration-thickness: .07em; text-underline-offset: .22em; }
-.ts-box .pl-tape { background: var(--paper); color: var(--black); clip-path: none; transform: rotate(-.7deg); box-shadow: inset 0 0 0 .07em var(--tc), .15em .15em 0 var(--tc); padding: .08em .7em; }
-.ts-ribbon .pl-tape { background: var(--tc); color: var(--tt); transform: none; clip-path: polygon(0 0, 100% 0, calc(100% - .5em) 50%, 100% 100%, 0 100%, .5em 50%); padding: .12em 1.3em; }
-.ts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.ts-opt { min-height: 58px; border-radius: 10px; background: var(--paper); box-shadow: 0 1px 2px rgba(30, 26, 20, .25); display: flex; align-items: center; justify-content: center; overflow: hidden; font-family: var(--hand); font-size: 9.5px; }
-.ts-opt .pl-banner { min-height: 0; padding: 0; display: flex; }
-.ts-opt.on { box-shadow: 0 0 0 2.5px var(--black); }
+.pl-banner[class*="sh-"] .pl-tape { font-size: calc(1.9em * var(--ts, 1)); transform: rotate(var(--tr, -1.4deg)); background-size: 7em; }
+/* shapes that are a piece of tape or paper: plain colour, or any paper from the drawer */
+.sh-tape .pl-tape, .sh-strip .pl-tape, .sh-ribbon .pl-tape, .sh-label .pl-tape { background-color: var(--tc); color: var(--tt); }
+.sh-strip .pl-tape { clip-path: polygon(0 0, 100% 0, 98.6% 25%, 100% 50%, 98.6% 75%, 100% 100%, 0 100%, 1.4% 75%, 0 50%, 1.4% 25%); opacity: .95; }
+.sh-ribbon .pl-tape { clip-path: polygon(0 0, 100% 0, calc(100% - .5em) 50%, 100% 100%, 0 100%, .5em 50%); padding: .12em 1.3em; }
+.sh-label .pl-tape { clip-path: none; padding: .1em .75em; box-shadow: inset 0 0 0 .07em var(--tt), .15em .15em 0 rgba(30, 29, 28, .8); }
+.sh-marker .pl-tape { background: linear-gradient(transparent 34%, color-mix(in srgb, var(--tc) 55%, transparent) 34% 90%, transparent 90%); color: var(--tt); clip-path: none; padding: 0 .35em; }
+.sh-under .pl-tape { background: none; color: var(--tt); clip-path: none; padding: 0 .1em; text-decoration: underline wavy var(--tc); text-decoration-thickness: .07em; text-underline-offset: .22em; }
+.sh-none .pl-tape { background: none; color: var(--tt); clip-path: none; padding: 0 .1em; }
+/* lettering */
+.pl-banner.ft-stamp .pl-tape { font-family: var(--display); font-weight: 700; letter-spacing: .09em; line-height: 1.1; font-size: calc(2.4em * var(--ts, 1)); }
+.pl-banner.ft-type .pl-tape { font-family: "Courier New", Courier, monospace; font-weight: 700; font-size: calc(1.6em * var(--ts, 1)); }
+.pl-banner.ft-sticker .pl-tape { font-family: var(--display); font-weight: 700; letter-spacing: .05em; line-height: 1.15; font-size: calc(2.4em * var(--ts, 1)); -webkit-text-stroke: .17em #FFFDF9; paint-order: stroke fill; filter: drop-shadow(0 .04em .05em rgba(30, 26, 20, .5)); }
+.pl-banner.ft-cut .pl-tape { font-family: var(--ui); font-weight: 800; font-size: calc(1.45em * var(--ts, 1)); display: inline-flex; align-items: center; gap: .1em; padding-top: .25em; padding-bottom: .25em; }
+.cutl { display: inline-block; padding: 0 .24em; line-height: 1.45; box-shadow: 0 .05em .1em rgba(30, 26, 20, .45); }
+.cutl.c0 { background: #FFFDF9; color: #1E1D1C; transform: rotate(-4deg); }
+.cutl.c1 { background: #1E1D1C; color: #FFFDF9; transform: rotate(3deg); font-family: var(--display); font-size: 1.25em; line-height: 1.15; }
+.cutl.c2 { background: #F3E9D2; color: #1E1D1C; transform: rotate(-1.5deg); font-family: Georgia, serif; }
+.cutl.c3 { background: #F4B6C6; color: #1E1D1C; transform: rotate(2deg); }
+.cutgap { width: .35em; }
+/* the title's drawer */
+.title-drawer { gap: 8px; }
+.drawer-sec { margin-top: 6px; font-size: 13px; color: #4A453F; }
+.ts-preview { position: sticky; top: 0; z-index: 3; min-height: 76px; display: flex; align-items: center; justify-content: center; padding: 8px 12px; border-radius: 4px; background: var(--paper) radial-gradient(#C9C0B2 1px, transparent 1.3px) 0 0 / 22px 22px; box-shadow: 0 1px 3px rgba(30, 26, 20, .3); font-family: var(--hand); font-size: 13px; overflow: hidden; }
+.ts-preview .pl-banner { min-height: 0; }
+.pick.ts-pick { width: 78px; height: 52px; font-family: var(--hand); font-size: 7.5px; overflow: hidden; }
+.pick.ts-pick.wide { width: 92px; }
+.pick.ts-pick .pl-banner { min-height: 0; display: flex; }
+.title-drawer .picker { flex-wrap: wrap; overflow: visible; }
+.title-drawer .tin { display: flex; }
+.title-drawer .pan { flex: 1 1 0; min-width: 0; }
+.title-drawer .tin-row { position: static; flex-direction: row; }
+.title-drawer .palette-btn { position: static; width: 54px; flex-direction: column; font-size: 11px; color: var(--black); gap: 1px; min-height: 0; }
+.title-drawer .pan { height: 34px; grid-column: auto; }
+.pan.auto { background: #F3F1EB; font-size: 10.5px; font-weight: 700; color: var(--black); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .4); }
 .ev-colors.wrap { flex-wrap: wrap; }
 /* holidays and events that run over several days */
 .pl-hol { font-family: var(--ui); font-style: normal; font-size: max(9.5px, .72em); font-weight: 700; line-height: 1.15; color: var(--teal); }

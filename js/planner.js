@@ -2,6 +2,8 @@
 // the page art, so the text stays searchable and editable.
 import { h, sheet, closeSheet, ask, svg } from './ui.js';
 import { store } from './store.js';
+import { PALETTES, INK, getPapers, PAPER_FAMILIES } from './assets.js';
+import { panPicture } from './toolart.js';
 import { holidaySets, setHolidaySets, holidaysOn, HOLIDAY_SETS, getEvents, saveEvents, eventsOn, isoOf, EVENT_COLORS } from './calendar.js';
 
 export const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
@@ -137,20 +139,41 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   };
 
   // The look of the title: its style, colour and side of the page. The words can be changed in the same place.
-  function titleSheet() {
+  async function titleSheet() {
+    let palette = (await store.meta('palette')) || 0, fam = -1; // -1 is plain colour, otherwise a family of papers
     const input = h('input', { class: 'field', placeholder: 'ריק מחזיר את הכותרת הרגילה', maxlength: 30, enterkeyhint: 'done' }); input.value = tapeTitle(page);
-    input.addEventListener('change', () => { const v = input.value.trim(); if (v) d.title = v; else if (page.kind !== 'list') delete d.title; changed(); input.value = tapeTitle(page); });
-    const styles = h('div', { class: 'ts-grid' }), colors = h('div', { class: 'ev-colors wrap' }), sides = h('div', { class: 'chips' });
+    input.addEventListener('change', () => { const v = input.value.trim(); if (v) d.title = v; else if (page.kind !== 'list') delete d.title; changed(); input.value = tapeTitle(page); paint(); });
+    const body = h('div', { class: 'helpers title-drawer' });
     const set = (patch) => { d.ts = { ...titleStyle(d), ...patch }; store.setMeta('titlestyle', d.ts); changed(); paint(); };
+    const st0 = titleStyle(d); if (st0.paper) fam = PAPER_FAMILIES.findIndex(([, ids]) => ids.includes(st0.paper));
+    const sample = (st, text) => dress(h('span', { class: 'pl-banner' }, tapeEl(text, st, 'span')), { ...st, a: 'center', size: 1, tilt: 0 });
+    const sec = (label, ...extra) => h('div', { class: 'drawer-sec' }, h('b', {}, label), ...extra);
+    const slider = (label, min, max, step, value, on) => h('label', { class: 'slider' }, label, h('input', { type: 'range', class: 'even', min, max, step, value, 'aria-label': label, oninput: (e) => on(Number(e.target.value)) }));
+    const tin = (current, pick, lead) => { const cols = [...PALETTES[palette].colors, INK, '#FFFDF9'];
+      return h('div', { class: 'tin-row' }, h('div', { class: 'tin' }, lead || null, ...cols.map((c) => h('button', { class: 'pan' + (current === c ? ' on' : ''), 'aria-label': 'צבע ' + c, 'aria-pressed': String(current === c), style: { backgroundImage: `url(${panPicture(c)})` }, onclick: () => pick(c) }))),
+        h('button', { class: 'palette-btn', onclick: () => { palette = (palette + 1) % PALETTES.length; store.setMeta('palette', palette); paint(); } }, svg('M7 7h11l-3-3M17 17H6l3 3', 16), 'פלטה אחרת')); };
     function paint() {
-      const st = titleStyle(d);
-      styles.replaceChildren(...TITLE_STYLES.map(([id, name]) => h('button', { class: 'ts-opt' + (st.s === id ? ' on' : ''), 'aria-pressed': String(st.s === id), 'aria-label': name, title: name, onclick: () => set({ s: id }) }, dress(h('span', { class: 'pl-banner' }, h('span', { class: 'pl-tape' }, 'כותרת')), { ...st, s: id, a: 'center' }))));
-      colors.replaceChildren(...TITLE_COLORS.map((c) => h('button', { class: 'ev-color' + (st.c === c ? ' on' : ''), style: { background: c }, 'aria-label': 'צבע', 'aria-pressed': String(st.c === c), onclick: () => set({ c }) })));
-      sides.replaceChildren(...[['start', 'בצד ימין'], ['center', 'באמצע'], ['end', 'בצד שמאל']].map(([a, name]) => h('button', { class: 'chip' + (st.a === a ? ' on' : ''), 'aria-pressed': String(st.a === a), onclick: () => set({ a }) }, name)));
+      const st = titleStyle(d), solid = MATERIAL_SHAPES.includes(st.shape), all = getPapers();
+      body.replaceChildren(
+        h('div', { class: 'ts-preview' }, (() => { const el = dress(h('div', { class: 'pl-banner' }, tapeEl(tapeTitle(page), st, 'span')), st); return el; })()),
+        sec('צורה'), h('div', { class: 'picker' }, ...TITLE_SHAPES.map(([id, name]) => h('button', { class: 'pick ts-pick' + (st.shape === id ? ' on' : ''), 'aria-label': name, title: name, 'aria-pressed': String(st.shape === id), onclick: () => set({ shape: id }) }, sample({ ...st, shape: id }, 'אבג')))),
+        ...(solid ? [sec('חומר'),
+          h('div', { class: 'picker cats', role: 'tablist' }, h('button', { class: 'pick text' + (fam < 0 ? ' on' : ''), role: 'tab', 'aria-selected': String(fam < 0), onclick: () => { fam = -1; set({ paper: null }); } }, 'צבע'),
+            ...PAPER_FAMILIES.map(([name], i) => h('button', { class: 'pick text' + (fam === i ? ' on' : ''), role: 'tab', 'aria-selected': String(fam === i), onclick: () => { fam = i; paint(); } }, name))),
+          fam < 0 ? tin(st.paper ? null : st.c, (c) => set({ c, paper: null }))
+            : h('div', { class: 'picker', 'aria-label': 'ניירות' }, ...PAPER_FAMILIES[fam][1].map((id) => all.find((p) => p.id === id)).filter(Boolean).map((p) => h('button', { class: 'pick paper' + (st.paper === p.id ? ' on' : ''), 'aria-label': p.name, title: p.name, style: { backgroundImage: `url(${p.url || (p.url = p.tile.toDataURL())})` }, onclick: () => set({ paper: p.id }) })))]
+          : st.shape === 'none' ? [] : [sec(st.shape === 'marker' ? 'צבע המרקר' : 'צבע הקו'), tin(st.c, (c) => set({ c }))]),
+        sec('כתב'), h('div', { class: 'picker' }, ...TITLE_FONTS.map(([id, name]) => h('button', { class: 'pick ts-pick wide' + (st.font === id ? ' on' : ''), 'aria-label': name, title: name, 'aria-pressed': String(st.font === id), onclick: () => set({ font: id }) }, sample({ ...st, shape: 'none', paper: null, ink: '#1E1D1C', font: id }, 'אבג')))),
+        sec('צבע הכתב'), tin(st.ink, (c) => set({ ink: c }), h('button', { class: 'pan auto' + (st.ink ? '' : ' on'), 'aria-pressed': String(!st.ink), onclick: () => set({ ink: null }) }, 'לבד')),
+        sec('גודל'), slider('', 70, 150, 5, Math.round(st.size * 100), (v) => { d.ts = { ...titleStyle(d), size: v / 100 }; live(); }),
+        sec('הטיה'), slider('', -8, 8, 0.5, st.tilt, (v) => { d.ts = { ...titleStyle(d), tilt: v }; live(); }),
+        sec('מיקום'), h('div', { class: 'chips' }, ...[['start', 'בצד ימין'], ['center', 'באמצע'], ['end', 'בצד שמאל']].map(([a, name]) => h('button', { class: 'chip' + (st.a === a ? ' on' : ''), 'aria-pressed': String(st.a === a), onclick: () => set({ a }) }, name))),
+        h('label', { class: 'field-row' }, 'הכיתוב', input),
+        h('p', { class: 'muted' }, 'אותם חומרים כמו בעמוד היצירה. עמודים חדשים ייפתחו עם העיצוב שנבחר כאן.'));
     }
-    paint();
-    sheet('עיצוב הכותרת', h('div', { class: 'helpers' }, h('b', {}, 'סגנון'), styles, h('b', {}, 'צבע'), colors, h('b', {}, 'מיקום'), sides, h('label', { class: 'field-row' }, 'הכיתוב', input),
-      h('p', { class: 'muted' }, 'עמודים חדשים ייפתחו עם העיצוב שנבחר כאן.')));
+    // sliders: the page and the preview follow the finger, and the choice is kept when it lifts
+    let t; const live = () => { const pv = body.querySelector('.ts-preview'); if (pv) pv.replaceChildren(dress(h('div', { class: 'pl-banner' }, tapeEl(tapeTitle(page), titleStyle(d), 'span')), titleStyle(d))); clearTimeout(t); t = setTimeout(() => { store.setMeta('titlestyle', d.ts); changed(); }, 250); };
+    paint(); sheet('עיצוב הכותרת', body);
   }
 
   // ---- the parts a page can be built from. Each sits in a block on the dot grid. ----
@@ -161,7 +184,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   const parts = {
     title() { // the strip at the top. Touching it changes the page's title; an empty title brings the usual one back
       const text = tapeTitle(page);
-      const tape = readonly ? h('span', { class: 'pl-tape' }, text) : h('button', { class: 'pl-tape', onclick: titleSheet }, text);
+      const tape = tapeEl(text, titleStyle(d), readonly ? 'span' : 'button'); if (!readonly) tape.addEventListener('click', titleSheet);
       const pen = readonly ? null : h('button', { class: 'pl-pen', 'aria-label': 'עיצוב הכותרת', title: 'עיצוב הכותרת', onclick: titleSheet }, svg('M4 20l4-1L19 8l-3-3L5 16l-1 4z', 14));
       let sub = null, tags = [];
       if (page.kind === 'day') { const x = fromIso(d.date); sub = `${d.title ? `יום ${DAYS[x.getDay()]}, ` : ''}${x.getDate()} ב${MONTHS[x.getMonth()]}`; tags = tagsOf(x); }
@@ -254,15 +277,40 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   onrender();
 }
 
-// ---- how a title can look ----
-export const TITLE_STYLES = [['tape', 'סרט שחור קרוע'], ['washi', 'וואשי טייפ'], ['marker', 'מרקר'], ['stamp', 'אותיות חותמת'], ['under', 'כתב עם קו גלי'], ['box', 'תווית'], ['ribbon', 'סרט מקופל']];
-export const TITLE_COLORS = ['#1E1D1C', '#D83A6E', '#2B9690', '#E9B04A', '#9C8CC8', '#F4B6C6', '#26356B', '#8C8F6A'];
-export const titleStyle = (d) => ({ s: 'tape', c: '#1E1D1C', a: 'start', ...(d.ts || {}) });
-// Puts a title style on a banner element: the classes, the colour, and a text colour that can be read on it.
+// ---- how a title can look: made of the same materials as the creation page ----
+export const TITLE_SHAPES = [['tape', 'סרט קרוע'], ['strip', 'פס טייפ ישר'], ['ribbon', 'סרט מקופל'], ['label', 'תווית'], ['marker', 'מרקר'], ['under', 'קו גלי'], ['none', 'בלי רקע']];
+export const TITLE_FONTS = [['hand', 'כתב יד'], ['stamp', 'אותיות חותמת'], ['type', 'מכונת כתיבה'], ['sticker', 'מדבקה'], ['cut', 'אותיות גזורות']];
+const MATERIAL_SHAPES = ['tape', 'strip', 'ribbon', 'label']; // the shapes that are a piece of paper or tape
+// shape, material (a paper from the drawer, or a plain colour), lettering, ink, size, tilt and side
+export function titleStyle(d) {
+  const t = d.ts || {}, base = { shape: 'tape', paper: null, c: '#1E1D1C', font: 'hand', ink: null, size: 1, tilt: -1.4, a: 'start' };
+  if (t.s && !t.shape) { // the first, simpler set of styles
+    const was = { tape: { shape: 'tape' }, washi: { shape: 'strip' }, marker: { shape: 'marker' }, stamp: { shape: 'none', font: 'stamp', ink: t.c }, under: { shape: 'under' }, box: { shape: 'label', c: '#FFFDF9' }, ribbon: { shape: 'ribbon' } }[t.s] || {};
+    return { ...base, c: t.c || base.c, a: t.a || 'start', ...was };
+  }
+  return { ...base, ...t };
+}
+const lumOf = (hex) => { const n = parseInt(hex.slice(1), 16); return (n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11; };
+const paperCss = new Map(); // paper id -> how light it is; its picture is added to the page's styles once
+function usePaper(id) {
+  if (paperCss.has(id)) return paperCss.get(id);
+  const p = getPapers().find((x) => x.id === id); if (!p) return 255;
+  const one = document.createElement('canvas'); one.width = one.height = 1; const c = one.getContext('2d', { willReadFrequently: true }); c.drawImage(p.tile, 0, 0, 1, 1);
+  const px = c.getImageData(0, 0, 1, 1).data, lum = px[3] < 40 ? 255 : px[0] * 0.3 + px[1] * 0.59 + px[2] * 0.11;
+  const style = document.createElement('style'); style.textContent = `.pm-${id} .pl-tape{background-image:url(${p.url || (p.url = p.tile.toDataURL())})}`; document.head.append(style);
+  paperCss.set(id, lum); return lum;
+}
+// The title strip itself. Cut-out lettering gives every letter its own scrap of paper.
+function tapeEl(text, st, tag) {
+  return h(tag, { class: 'pl-tape' }, ...(st.font === 'cut' ? [...text].map((ch, i) => (ch === ' ' ? h('span', { class: 'cutgap' }) : h('span', { class: 'cutl c' + (i % 4) }, ch))) : [text]));
+}
+// Puts a title's design on its banner: classes for shape, lettering and side, and the colours as variables.
 function dress(el, st) {
-  el.classList.add('ts-' + st.s, 'al-' + st.a);
-  const n = parseInt(st.c.slice(1), 16), light = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) > 150;
-  el.style.setProperty('--tc', st.c); el.style.setProperty('--tt', light ? '#1E1D1C' : '#FFFDF9');
+  const solid = MATERIAL_SHAPES.includes(st.shape); let lum = lumOf(st.c);
+  el.classList.add('sh-' + st.shape, 'ft-' + st.font, 'al-' + st.a);
+  if (solid && st.paper) { lum = usePaper(st.paper); el.classList.add('pm-' + st.paper); }
+  const ink = st.ink || (solid ? (lum > 150 ? '#1E1D1C' : '#FFFDF9') : st.shape === 'none' ? st.c : '#1E1D1C');
+  el.style.setProperty('--tc', st.c); el.style.setProperty('--tt', ink); el.style.setProperty('--ts', st.size); el.style.setProperty('--tr', st.tilt + 'deg');
   return el;
 }
 
