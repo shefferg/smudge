@@ -11,13 +11,12 @@ const app = document.getElementById('app');
 let current = null; // the open view, if it needs closing
 
 const KINDS = [
-  { id: 'art', name: 'עמוד יצירה', sub: 'צבע, קולאז׳ ומילים', d: 'M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', main: true },
+  { id: 'art', name: 'עמוד יצירה', sub: 'צבע, קולאז׳ ומילים, על נייר שבוחרים', d: 'M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', main: true },
   { id: 'day', name: 'יום', sub: 'משימות ורגעים של יום אחד', d: 'M5 6h14M5 12h14M5 18h9' },
   { id: 'week', name: 'שבוע', sub: 'שבעה ימים ומעקב הרגלים', d: 'M4 5h16v14H4zM4 10h16M4 15h16M12 5v14' },
   { id: 'month', name: 'חודש', sub: 'לוח של חודש שלם', d: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4' },
   { id: 'year', name: 'תכנון שנתי', sub: 'תאריכים לחודשים הבאים', d: 'M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z' },
   { id: 'list', name: 'רשימה או מעקב', sub: 'ספרים, רעיונות, הרגלים', d: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01' },
-  { id: 'blank', name: 'דף ריק', sub: 'בלי כלום, להתחיל חופשי', d: 'M6 3h9l4 4v14H6zM15 3v4h4', dashed: true },
 ];
 const LISTS = ['ספרים לקרוא', 'סדרות וסרטים', 'רעיונות', 'מקומות לטייל', 'מתנות', 'דברים טובים שקרו', 'מידע חשוב', 'רמזים לסיסמאות'];
 const isArt = (p) => p.kind === 'art';
@@ -25,6 +24,7 @@ const titleOf = (p) => (isArt(p) ? p.title || 'עמוד יצירה' : plannerTit
 
 let insertAt = null; // where the next new page goes: null is the end of the notebook, a number is that place from the start
 async function createPage(kind, opts) {
+  if (kind === 'art' && !opts) return paperSheet();
   if (kind === 'year' && !opts) return yearSheet();
   if (kind === 'month' && !opts) return monthSheet();
   if (kind === 'week' && !opts) return weekSheet();
@@ -32,9 +32,8 @@ async function createPage(kind, opts) {
   if (kind === 'list' && !opts) return listSheet();
   let made = 0;
   const make = async (o) => {
-    const page = { id: uid(), created: Date.now(), kind: kind === 'blank' ? 'art' : kind, paper: kind === 'art' ? 'plain' : 'dots' };
+    const page = { id: uid(), created: Date.now(), kind, paper: kind === 'art' ? o.paper || 'plain' : 'dots' };
     if (kind === 'art') page.title = 'עמוד יצירה';
-    else if (kind === 'blank') page.title = 'דף ריק';
     else { page.data = newPlanner(kind, new Date(), o); const look = await store.meta('titlestyle'); if (look) page.data.ts = { ...look };
       if (kind === 'year') { const mk = await store.meta('yearmark'); if (mk) page.data.mark = { ...mk }; } // the title design chosen last
       const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)), mine = lay === 'mine' && (await store.meta('mylayout-' + kind)); if (mine) page.data.blocks = JSON.parse(JSON.stringify(mine)); else if (lay && lay !== 'mine') page.data.layout = lay; } // a new page takes the layout chosen last time
@@ -140,6 +139,12 @@ async function monthSheet() {
   sheet('איזה חודש?', h('div', { class: 'helpers' },
     have.size ? h('p', { class: 'muted' }, 'חודשים עם ✓ כבר נמצאים במחברת.') : null, chips,
     h('button', { class: 'btn primary', onclick: () => { closeSheet(); createPage('month', { y: months[pick].getFullYear(), m: months[pick].getMonth() }); } }, 'לפתוח את החודש')));
+}
+// A creation page starts with its paper. The last one chosen is offered first.
+const ART_PAPERS = [['plain', 'נייר חלק'], ['dots', 'נקודות'], ['kraft', 'קראפט'], ['black', 'שחור']];
+async function paperSheet() {
+  const last = (await store.meta('artpaper')) || 'plain';
+  sheet('על איזה נייר?', h('div', { class: 'paper-opts' }, ...ART_PAPERS.map(([id, name]) => h('button', { class: `paper-opt ${id}` + (id === last ? ' on' : ''), onclick: () => { closeSheet(); store.setMeta('artpaper', id); createPage('art', { paper: id }); } }, h('span', { class: 'paper-swatch' }), name))));
 }
 // A yearly plan: six months to a page, starting from any month.
 function yearSheet() {
