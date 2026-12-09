@@ -414,7 +414,7 @@ export class Engine {
   placeImage(img, cover = false) {
     const k = cover ? Math.max(W / img.width, H / img.height) : Math.min(1, 640 / Math.max(img.width, img.height)), cv = mk(Math.round(img.width * k), Math.round(img.height * k));
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    this._float(cv, W / 2, H / 2, { shadow: !cover });
+    this._float(cv, W / 2, H / 2, { shadow: !cover, photo: true, a: 1 }); // a: how solid the picture is, from 0 to 1
   }
   glue() {
     const p = this.piece; if (!p) return;
@@ -422,7 +422,7 @@ export class Engine {
     const c = this.layers[p.layer].getContext('2d');
     c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(p.s, p.s);
     if (p.shadow) { c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 9; c.shadowOffsetY = 3; }
-    c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2); c.restore();
+    c.globalAlpha = p.a ?? 1; c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2); c.restore();
     this.piece = null; this.onpiece(null); this._changed(p.layer); this.render();
   }
   cancelPiece() { this.piece = null; this.onpiece(null); this.render(); }
@@ -470,7 +470,7 @@ export class Engine {
     if (this.strip) { c.globalAlpha = 0.55; line(c, this.strip.a, this.strip.b, this.size('washi'), '#D9A3A3', 0.55); c.globalAlpha = 1; }
     if (this.piece) {
       const p = this.piece; c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(p.s, p.s);
-      c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2);
+      c.globalAlpha = p.a ?? 1; c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2); c.globalAlpha = 1;
       c.setLineDash([12, 9]); c.strokeStyle = '#D83A6E'; c.lineWidth = 3 / p.s; c.strokeRect(-p.cv.width / 2 - 6, -p.cv.height / 2 - 6, p.cv.width + 12, p.cv.height + 12);
       c.restore(); c.setLineDash([]);
     }

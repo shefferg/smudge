@@ -162,6 +162,8 @@ export async function openStudio(root, page, { onExit }) {
         h('div', { class: 'piece-row' },
           h('label', { class: 'slider' }, 'גודל', h('input', { type: 'range', min: 20, max: 300, value: Math.round(p.s * 100), oninput: (e) => { p.s = e.target.value / 100; eng.render(); } })),
           h('label', { class: 'slider' }, 'סיבוב', h('input', { type: 'range', class: 'even', min: -180, max: 180, value: Math.round(p.r * 57.3), oninput: (e) => { p.r = e.target.value / 57.3; eng.render(); } }))),
+        // a picture from the gallery or the camera can be laid down partly see-through
+        p.photo ? (() => { const pct = h('b', { class: 'pct' }, Math.round(p.a * 100) + '%'); return h('div', { class: 'piece-row' }, h('label', { class: 'slider' }, 'אטימות', h('input', { type: 'range', class: 'even', min: 5, max: 100, step: 5, value: Math.round(p.a * 100), 'aria-label': 'אטימות התמונה באחוזים', oninput: (e) => { p.a = e.target.value / 100; pct.textContent = e.target.value + '%'; eng.render(); } }), pct)); })() : null,
         h('div', { class: 'piece-row' }, h('button', { class: 'btn', onclick: () => eng.cancelPiece() }, 'ביטול'), h('button', { class: 'btn primary', onclick: () => eng.glue() }, 'להדביק')));
       return;
     }
