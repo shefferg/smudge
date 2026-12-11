@@ -6,7 +6,7 @@ import { Engine, TOOLS } from './engine.js';
 import { toolPicture, panPicture } from './toolart.js';
 import { PALETTES, INK, STENCILS, stencilThumb, STAMPS, stampThumb, getPapers, PAPER_FAMILIES, PUNCHES, punchPath, TEXT_STYLES, W, H, mk } from './assets.js';
 import { renderPlanner, plannerTitle, avoidGlued, sizePlanner } from './planner.js';
-import { STICKERS, stickerCanvas } from './stickers.js';
+import { STICKERS, stickerCanvas, stickerUrl } from './stickers.js';
 
 // The kinds of layer. A page starts with one of each, in this order from the bottom up.
 export const KINDS = [
@@ -193,7 +193,7 @@ export async function openStudio(root, page, { onExit }) {
     }
     if (t.kind === 'sticker') {
       rows.push(sec('איזו מדבקה'), h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי מדבקות' }, ...STICKERS.map((cat, i) => h('button', { class: 'pick text' + (i === stickerCat ? ' on' : ''), role: 'tab', 'aria-selected': String(i === stickerCat), onclick: () => { stickerCat = i; paintTray(); } }, cat.name))),
-        h('div', { class: 'picker', 'aria-label': 'מדבקות' }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': 'מדבקה: ' + name, title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id); eng.placeSticker(stickerCanvas(id)); } }, h('img', { alt: '', draggable: 'false', src: stickerCanvas(id).toDataURL() })))));
+        h('div', { class: 'picker', 'aria-label': 'מדבקות' }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': 'מדבקה: ' + name, title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id); eng.placeSticker(stickerCanvas(id)); } }, h('img', { alt: '', draggable: 'false', loading: 'lazy', src: stickerUrl(id) })))));
     }
     if (t.kind === 'photo') rows.push(h('div', { class: 'piece-row start' }, h('button', { class: 'btn primary', onclick: () => pickPhoto(false) }, 'מהגלריה או מקובץ'), h('button', { class: 'btn', onclick: () => pickPhoto(true) }, 'לצלם עכשיו')));
     if (t.kind === 'text') rows.push(h('div', { class: 'piece-row' }, h('button', { class: 'btn primary', onclick: () => setTool(cur) }, 'לכתוב מילה')));

@@ -397,18 +397,18 @@ async function pageView(id) {
   async function layoutSheet() {
     const opts = h('div', { class: 'layout-opts' }), d = page.data, mine = await store.meta('mylayout-' + page.kind);
     const cur = () => (d.blocks ? 'custom' : d.layout || LAYOUTS[page.kind][0][0]);
-    const paint = () => opts.replaceChildren(
+    const paint = () => opts.replaceChildren(...[
       ...LAYOUTS[page.kind].map(([lid, name, path]) => h('button', { class: 'layout-opt' + (lid === cur() ? ' on' : ''), 'aria-pressed': String(lid === cur()), onclick: async () => { d.layout = lid; delete d.blocks; store.setMeta('layout-' + page.kind, lid); paint(); await draw(); persist(); } }, svg(path, 54), h('span', {}, name))),
-      mine ? h('button', { class: 'layout-opt', onclick: async () => { d.blocks = clone(mine); store.setMeta('layout-' + page.kind, 'mine'); closeSheet(); await draw(); persist(); } }, svg('M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.300l6-.7z', 54), h('span', {}, 'הפריסה שלי')) : null);
+      mine ? h('button', { class: 'layout-opt', onclick: async () => { d.blocks = clone(mine); store.setMeta('layout-' + page.kind, 'mine'); closeSheet(); await draw(); persist(); } }, svg('M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.300l6-.7z', 54), h('span', {}, 'הפריסה שלי')) : null].filter(Boolean));
     paint();
     const habits = page.kind !== 'week' || d.blocks ? null : (() => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(!d.noHabits), onclick: async () => { d.noHabits = !d.noHabits; b.setAttribute('aria-checked', String(!d.noHabits)); await draw(); persist(); } }, h('span', {}, h('b', {}, 'מעקב הרגלים'), h('small', {}, 'הטבלה השחורה בתחתית השבוע')), h('span', { class: 'switch' })); return b; })();
     const marks = page.kind !== 'year' ? null : h('div', { class: 'helpers' });
     if (marks) {
       const setM = async (patch) => { d.mark = { ...(d.mark || {}), ...patch }; store.setMeta('yearmark', d.mark); paintM(); await draw(); persist(); };
       const paintM = () => { const mk = d.mark || {};
-        marks.replaceChildren(h('b', {}, 'המספרים של תאריכים שיש בהם משהו'),
-          h('div', { class: 'ev-colors wrap' }, h('button', { class: 'ev-color plain' + (!mk.c ? ' on' : ''), 'aria-pressed': String(!mk.c), onclick: () => setM({ c: '' }) }, 'רגיל'),
-            ...['#D83A6E', '#2B9690', '#26356B', '#E9B04A', '#9C8CC8', '#E8532E'].map((c) => h('button', { class: 'ev-color' + (mk.c === c ? ' on' : ''), style: { background: c }, 'aria-label': 'צבע', 'aria-pressed': String(mk.c === c), onclick: () => setM({ c }) }))),
+        marks.replaceChildren(h('b', {}, 'המספרים של תאריכים שיש בהם משהו'), h('small', { class: 'muted' }, 'חל על המספר בלוח הקטן ועל המספר שכתוב ליד התאריך.'),
+          h('div', { class: 'ev-colors wrap' }, h('button', { class: 'ev-color plain' + (!mk.c ? ' on' : ''), 'aria-pressed': String(!mk.c), onclick: () => setM({ c: '' }) }, 'כמו עכשיו'),
+            ...['#1E1D1C', '#D83A6E', '#2B9690', '#26356B', '#E9B04A', '#9C8CC8', '#E8532E'].map((c) => h('button', { class: 'ev-color' + (mk.c === c ? ' on' : ''), style: { background: c }, 'aria-label': 'צבע', 'aria-pressed': String(mk.c === c), onclick: () => setM({ c }) }))),
           h('div', { class: 'chips' }, ...[['', 'עובי רגיל'], ['700', 'מודגש'], ['800', 'עבה']].map(([w, nm]) => h('button', { class: 'chip' + ((mk.w || '') === w ? ' on' : ''), 'aria-pressed': String((mk.w || '') === w), onclick: () => setM({ w }) }, nm)))); };
       paintM();
     }

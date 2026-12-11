@@ -141,7 +141,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     rows.sort((a, z) => a.d - z.d);
     return h('div', { class: 'pl-ybox' },
       h('div', { class: 'pl-boxhead' }, h('span', { class: 'pl-yname' }, MONTHS[mo.m]), h('span', { class: 'pl-day' }, String(mo.y)), readonly ? null : h('button', { class: 'pl-add', 'aria-label': `הוספת תאריך ב${MONTHS[mo.m]}`, onclick: () => addDate(mo) }, '+')),
-      h('div', { class: 'pl-ybody' }, mini, h('div', { class: 'pl-yitems' }, ...rows.map((r) => h('div', { class: 'pl-item pl-date' + (r.hol ? ' hol' : '') }, h('span', { class: 'pl-dnum' }, ltr(r.label)),
+      h('div', { class: 'pl-ybody' }, mini, h('div', { class: 'pl-yitems' }, ...rows.map((r) => h('div', { class: 'pl-item pl-date' + (r.hol ? ' hol' : '') }, h('span', { class: 'pl-dnum', style: mark ? { color: mark.c, fontSize: mark.w === '800' ? '1.6em' : mark.w === '700' ? '1.45em' : '' } : {} }, ltr(r.label)),
         r.open && !readonly ? h('button', { class: 'pl-text', onclick: r.open }, r.t) : h('span', { class: 'pl-text' }, r.t))))));
   };
 
