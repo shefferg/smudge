@@ -35,7 +35,8 @@ async function createPage(kind, opts) {
     const page = { id: uid(), created: Date.now(), kind, paper: kind === 'art' ? o.paper || 'plain' : 'dots' };
     if (kind === 'art') page.title = 'עמוד יצירה';
     else { page.data = newPlanner(kind, new Date(), o); const look = await store.meta('titlestyle'); if (look) page.data.ts = { ...look };
-      if (kind === 'year') { const mk = await store.meta('yearmark'); if (mk) page.data.mark = { ...mk }; } // the title design chosen last
+      if (kind === 'year') { const mk = await store.meta('yearmark'); if (mk) page.data.mark = { ...mk }; }
+      if (kind === 'week' && (await store.meta('weekhabits')) === 'off') page.data.noHabits = true; // the habit tracker stays the way it was last left // the title design chosen last
       const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)), mine = lay === 'mine' && (await store.meta('mylayout-' + kind)); if (mine) page.data.blocks = JSON.parse(JSON.stringify(mine)); else if (lay && lay !== 'mine') page.data.layout = lay; } // a new page takes the layout chosen last time
     if (kind === 'month') { // dates written ahead in a yearly plan arrive on the month's own page
       for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) if (mo.y === page.data.y && mo.m === page.data.m) for (const it of mo.items) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t;
@@ -401,7 +402,7 @@ async function pageView(id) {
       ...LAYOUTS[page.kind].map(([lid, name, path]) => h('button', { class: 'layout-opt' + (lid === cur() ? ' on' : ''), 'aria-pressed': String(lid === cur()), onclick: async () => { d.layout = lid; delete d.blocks; store.setMeta('layout-' + page.kind, lid); paint(); await draw(); persist(); } }, svg(path, 54), h('span', {}, name))),
       mine ? h('button', { class: 'layout-opt', onclick: async () => { d.blocks = clone(mine); store.setMeta('layout-' + page.kind, 'mine'); closeSheet(); await draw(); persist(); } }, svg('M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.300l6-.7z', 54), h('span', {}, 'הפריסה שלי')) : null].filter(Boolean));
     paint();
-    const habits = page.kind !== 'week' || d.blocks ? null : (() => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(!d.noHabits), onclick: async () => { d.noHabits = !d.noHabits; b.setAttribute('aria-checked', String(!d.noHabits)); await draw(); persist(); } }, h('span', {}, h('b', {}, 'מעקב הרגלים'), h('small', {}, 'הטבלה השחורה בתחתית השבוע')), h('span', { class: 'switch' })); return b; })();
+    const habits = page.kind !== 'week' || d.blocks ? null : (() => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(!d.noHabits), onclick: async () => { d.noHabits = !d.noHabits; store.setMeta('weekhabits', d.noHabits ? 'off' : 'on'); b.setAttribute('aria-checked', String(!d.noHabits)); await draw(); persist(); } }, h('span', {}, h('b', {}, 'מעקב הרגלים'), h('small', {}, 'הטבלה השחורה בתחתית השבוע')), h('span', { class: 'switch' })); return b; })();
     const marks = page.kind !== 'year' ? null : h('div', { class: 'helpers' });
     if (marks) {
       const setM = async (patch) => { d.mark = { ...(d.mark || {}), ...patch }; store.setMeta('yearmark', d.mark); paintM(); await draw(); persist(); };
