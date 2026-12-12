@@ -6,6 +6,7 @@ import { knock, grainOver, field } from './textures.js';
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 const lerp = (a, b, t) => a + (b - a) * t;
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const TAPE = 54; // masking-tape frame width, in page units
 
 // ---- brushes: each draws one segment a -> b into the stroke buffer ----
@@ -255,7 +256,7 @@ export class Engine {
     this.paper = pagePaper(paper);
     this.active = 0; this.toolId = 'roller'; this.color = '#35B8B0';
     this.sizes = {}; this.undoStack = []; this.redoStack = []; this.dirty = new Set();
-    this.stencil = null; this.tape = false; this.sym = false; this.smooth = true;
+    this.stencil = null; this.tape = false; this.sym = false; this.smooth = true; this.ruler = false; this.snap = true; this.dotted = false; // ruler: every line is straight. snap: its ends catch the dots of a dotted page
     this.paperId = 'kraft'; this.stampId = 'sprig'; this.stampAngle = 0; this.punchShape = 'circle'; this.sticker = null; this.piece = null; this.stroke = null; this.lasso = null; this.strip = null;
     this.onchange = () => {}; this.onpiece = () => {};
     this._raf = 0;
@@ -308,7 +309,9 @@ export class Engine {
     if (this.piece) { this._drag = { dx: p.x - this.piece.x, dy: p.y - this.piece.y }; return; }
     if (t.kind === 'brush') {
       this.bx.clearRect(0, 0, W, H);
-      this.stroke = { last: p, sm: p, st: [t.init(), t.init()], moved: false, ox: Math.floor(rnd(512)), oy: Math.floor(rnd(512)), box: { x0: p.x, y0: p.y, x1: p.x, y1: p.y } };
+      const a = this.ruler ? this._dot(p) : p;
+      this.stroke = { last: a, sm: a, st: [t.init(), t.init()], moved: false, ox: Math.floor(rnd(512)), oy: Math.floor(rnd(512)), box: { x0: a.x, y0: a.y, x1: a.x, y1: a.y } };
+      if (this.ruler) { this.stroke.a = a; this.stroke.b = a; } // with the ruler the line waits, and is drawn in one go when the finger lifts
     } else if (t.kind === 'erase') {
       this._snapshot(this.active); this.stroke = { last: p, erase: true }; this._erase(p, p);
     } else if (t.kind === 'stamp') {
@@ -331,6 +334,7 @@ export class Engine {
       const p = this._pt(ev);
       if (this._drag && this.piece) { this.piece.x = p.x - this._drag.dx; this.piece.y = p.y - this._drag.dy; continue; }
       if (this.stroke && this.stroke.erase) { this._erase(this.stroke.last, p); this.stroke.last = p; continue; }
+      if (this.stroke && this.stroke.a) { this.stroke.b = this._rule(this.stroke.a, p); continue; }
       if (this.stroke) {
         const k = this.smooth ? (this.tool.smooth || 1) : 1, s = this.stroke;
         const sm = { x: lerp(s.sm.x, p.x, k), y: lerp(s.sm.y, p.y, k) };
@@ -338,7 +342,7 @@ export class Engine {
       } else if (this.lasso) { if (dist(this.lasso[this.lasso.length - 1], p) > 5) this.lasso.push(p); }
       else if (this.strip) this.strip.b = p;
     }
-    if (this.stroke && !this.stroke.erase) this._mask();
+    if (this.stroke && !this.stroke.erase && !this.stroke.a) this._mask();
     this.render();
   }
   _up(e) {
@@ -347,8 +351,12 @@ export class Engine {
     if (this.stroke && this.stroke.erase) { this.stroke = null; this._changed(this.active); }
     else if (this.stroke) {
       const s = this.stroke;
-      if (!s.moved) this._seg(s.sm, { x: s.sm.x + 0.6, y: s.sm.y + 0.6 }); // a tap leaves a dab
+      if (s.a && dist(s.a, s.b) > 3) { // the ruled line, laid down in short steps so the tool behaves as it does by hand
+        const n = Math.max(1, Math.round(dist(s.a, s.b) / 12)); let q = s.a;
+        for (let i = 1; i <= n; i++) { const nx = { x: lerp(s.a.x, s.b.x, i / n), y: lerp(s.a.y, s.b.y, i / n) }; this._seg(q, nx); q = nx; }
+      } else if (!s.moved) this._seg(s.sm, { x: s.sm.x + 0.6, y: s.sm.y + 0.6 }); // a tap leaves a dab
       else this._seg(s.sm, s.last = this._pt(e));
+      delete s.a;
       this._mask();
       this._snapshot(this.active);
       const lx = this.layers[this.active].getContext('2d');
@@ -358,6 +366,17 @@ export class Engine {
     } else if (this.lasso) { const pts = this.lasso; this.lasso = null; if (pts.length > 5) this._paper(pts, this.tool.torn); }
     else if (this.strip) { const s = this.strip; this.strip = null; if (dist(s.a, s.b) > 14) this._tapeStrip(s.a, s.b); }
     this.render();
+  }
+  // The ruler: a point near a dot of the page lands on it; otherwise a line close to level, upright or 45° is made exact.
+  _dot(p) {
+    if (!this.snap || !this.dotted) return p;
+    const x = clamp(Math.round((p.x - 25) / 50) * 50 + 25, 25, W - 25), y = clamp(Math.round((p.y - 25) / 50) * 50 + 25, 25, H - 25);
+    return Math.hypot(x - p.x, y - p.y) <= 20 ? { x, y } : p;
+  }
+  _rule(a, p) {
+    const d = this._dot(p); if (d !== p) return d;
+    const len = dist(a, p), ang = Math.atan2(p.y - a.y, p.x - a.x), near = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+    return Math.abs(ang - near) < 0.06 ? { x: a.x + Math.cos(near) * len, y: a.y + Math.sin(near) * len } : p;
   }
   _seg(a, b) {
     const t = this.tool, e = { color: t.fixed || this.color, w: this.size() }, s = this.stroke, bb = s.box;
@@ -412,15 +431,28 @@ export class Engine {
   placeSticker(cv) { this._float(cv, W / 2, H / 2, { shadow: true }); }
   // A picture from the gallery or the camera: a print to glue on, or, with `cover`, big enough to fill the page as a background.
   placeImage(img, cover = false) {
-    const k = cover ? Math.max(W / img.width, H / img.height) : Math.min(1, 640 / Math.max(img.width, img.height)), cv = mk(Math.round(img.width * k), Math.round(img.height * k));
-    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    this._float(cv, W / 2, H / 2, { shadow: !cover, photo: true, a: 1 }); // a: how solid the picture is, from 0 to 1
+    const k = cover ? Math.max(W / img.width, H / img.height) : Math.min(1, 640 / Math.max(img.width, img.height)); // its size on the page
+    const fine = Math.min(1, 1800 / Math.max(img.width, img.height)), cv = mk(Math.round(img.width * fine), Math.round(img.height * fine)), x = cv.getContext('2d');
+    x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, cv.width, cv.height);
+    // a: how solid the picture is, from 0 to 1. q: picture dots per page unit, so a print that is enlarged or trimmed stays sharp. src: the whole picture, for trimming.
+    this._float(cv, W / 2, H / 2, { shadow: !cover, photo: true, a: 1, q: fine / k, src: cv, crop: null });
+  }
+  // Trim the waiting picture to a part of itself ({x, y, w, h} in the picture's own dots; round: an oval). What is left stays where it was on the page.
+  cropPiece(rect, round = false) {
+    const p = this.piece; if (!p || !p.src) return;
+    const was = p.crop || { x: 0, y: 0, w: p.src.width, h: p.src.height };
+    const r = rect || { x: 0, y: 0, w: p.src.width, h: p.src.height }, cv = mk(Math.round(r.w), Math.round(r.h)), x = cv.getContext('2d');
+    if (round) { x.beginPath(); x.ellipse(cv.width / 2, cv.height / 2, cv.width / 2, cv.height / 2, 0, 0, 7); x.clip(); }
+    x.drawImage(p.src, -Math.round(r.x), -Math.round(r.y));
+    const k = p.s / p.q, dx = (r.x + r.w / 2 - was.x - was.w / 2) * k, dy = (r.y + r.h / 2 - was.y - was.h / 2) * k;
+    p.x += dx * Math.cos(p.r) - dy * Math.sin(p.r); p.y += dx * Math.sin(p.r) + dy * Math.cos(p.r);
+    p.cv = cv; p.crop = rect ? { ...r, round } : null; this.render();
   }
   glue() {
     const p = this.piece; if (!p) return;
     this._snapshot(p.layer);
     const c = this.layers[p.layer].getContext('2d');
-    c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(p.s, p.s);
+    c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(p.s / (p.q || 1), p.s / (p.q || 1)); c.imageSmoothingQuality = 'high';
     if (p.shadow) { c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 9; c.shadowOffsetY = 3; }
     c.globalAlpha = p.a ?? 1; c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2); c.restore();
     this.piece = null; this.onpiece(null); this._changed(p.layer); this.render();
@@ -468,10 +500,20 @@ export class Engine {
     }
     if (this.lasso) { c.setLineDash([10, 8]); c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); this.lasso.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p.x, p.y)); c.stroke(); c.setLineDash([]); }
     if (this.strip) { c.globalAlpha = 0.55; line(c, this.strip.a, this.strip.b, this.size('washi'), '#D9A3A3', 0.55); c.globalAlpha = 1; }
+    if (this.stroke && this.stroke.a && dist(this.stroke.a, this.stroke.b) > 3) {
+      const { a, b } = this.stroke, w = this.size(), len = dist(a, b), ang = Math.atan2(b.y - a.y, b.x - a.x), col = this.tool.fixed || this.color;
+      const both = this.sym ? [[a, b], [{ x: W - a.x, y: a.y }, { x: W - b.x, y: b.y }]] : [[a, b]];
+      for (const [u, v] of both) { line(c, u, v, Math.max(2, w), col, 0.5); }
+      c.save(); c.translate(a.x, a.y); c.rotate(ang); if (Math.cos(ang) < -0.0001) c.scale(1, -1); // the ruler lies under the line, never upside down over it
+      const top = w / 2 + 5, x0 = -46, x1 = len + 46;
+      c.fillStyle = 'rgba(250,246,236,.62)'; c.strokeStyle = 'rgba(30,29,28,.55)'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(x0, top, x1 - x0, 58, 5); c.fill(); c.stroke();
+      c.beginPath(); for (let x = 0, i = 0; x <= len + 0.5; x += 10, i++) { c.moveTo(x, top); c.lineTo(x, top + (i % 5 ? 9 : 18)); } c.stroke();
+      c.restore();
+    }
     if (this.piece) {
-      const p = this.piece; c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(p.s, p.s);
+      const p = this.piece, k = p.s / (p.q || 1); c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(k, k);
       c.globalAlpha = p.a ?? 1; c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2); c.globalAlpha = 1;
-      c.setLineDash([12, 9]); c.strokeStyle = '#D83A6E'; c.lineWidth = 3 / p.s; c.strokeRect(-p.cv.width / 2 - 6, -p.cv.height / 2 - 6, p.cv.width + 12, p.cv.height + 12);
+      c.setLineDash([12 / k, 9 / k]); c.strokeStyle = '#D83A6E'; c.lineWidth = 3 / k; c.strokeRect(-p.cv.width / 2 - 6 / k, -p.cv.height / 2 - 6 / k, p.cv.width + 12 / k, p.cv.height + 12 / k);
       c.restore(); c.setLineDash([]);
     }
   }

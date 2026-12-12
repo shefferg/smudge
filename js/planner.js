@@ -1,6 +1,6 @@
 // Journal pages: day, week, month, half-year plan and list. Day, week and month each come in a few layouts. They are plain HTML laid over
 // the page art, so the text stays searchable and editable.
-import { h, sheet, closeSheet, ask, svg } from './ui.js';
+import { h, sheet, closeSheet, ask, svg, toast } from './ui.js';
 import { store } from './store.js';
 import { PALETTES, INK, getPapers, PAPER_FAMILIES } from './assets.js';
 import { panPicture } from './toolart.js';
@@ -103,11 +103,34 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       if (it) { if (!t) list.splice(list.indexOf(it), 1); else { if (it.k !== kind) it.s = 0; it.t = t; it.k = kind; } changed(); }
       else if (t) { list.push({ k: kind, t, s: 0 }); changed(); }
     };
+    // pasting several lines into the one-line box opens the whole list instead
+    if (!it) input.addEventListener('paste', (e) => { const t = (e.clipboardData && e.clipboardData.getData('text')) || ''; if (/\n/.test(t.trim())) { e.preventDefault(); manySheet(list, t, kind); } });
     sheet(it ? 'עריכת שורה' : 'שורה חדשה', h('form', { class: 'ask', onsubmit: done }, input,
       h('small', { class: 'muted' }, 'סימן לפני השורה, אם רוצים:'), chips,
       h('button', { class: 'btn primary', type: 'submit' }, it ? 'שמירה' : 'הוספה'),
+      it ? null : h('button', { class: 'btn', type: 'button', onclick: () => manySheet(list, input.value, kind) }, 'להדביק רשימה שלמה'),
       it ? h('button', { class: 'btn danger', type: 'button', onclick: () => { closeSheet(); list.splice(list.indexOf(it), 1); changed(); } }, 'למחוק את השורה') : null));
     setTimeout(() => input.focus(), 50);
+  }
+  // A whole list at once, typed or pasted: every line becomes a row. Bullets and numbers that came with the text are dropped.
+  const BULLET = /^\s*(?:[-–—•*·▪◦●○■□☐☑✓✔>]+|\[[ xX✓]?\]|\(?\d{1,3}[.)])\s+/;
+  const linesOf = (text) => text.split(/\r?\n/).map((l) => l.replace(BULLET, '').trim()).filter(Boolean);
+  function manySheet(list, text = '', kind0) {
+    let kind = kind0 || (d.def === 'p' || key.some((k) => k.id === d.def) ? d.def : key[0].id);
+    const area = h('textarea', { class: 'field tall', rows: 8, placeholder: 'מדביקים או כותבים כאן.\nכל שורה תהיה שורה ברשימה.', 'aria-label': 'הרשימה, שורה אחרי שורה' }); area.value = text;
+    const go = h('button', { class: 'btn primary', type: 'submit' }), chips = h('div', { class: 'chips' });
+    const count = () => { const n = linesOf(area.value).length; go.textContent = n > 1 ? `להוסיף ${n} שורות` : n ? 'להוסיף שורה אחת' : 'להוסיף'; go.disabled = !n; };
+    const paint = () => chips.replaceChildren(...[PLAIN, ...key].map((k) => h('button', { type: 'button', class: 'chip' + (k.id === kind ? ' on' : ''), 'aria-pressed': String(k.id === kind), onclick: () => { kind = k.id; paint(); } }, k.g ? h('b', {}, k.g) : null, k.g ? ' ' : '', k.name)));
+    area.addEventListener('input', count); paint(); count();
+    const fromBoard = async () => {
+      try { const t = await navigator.clipboard.readText(); if (!t.trim()) { toast('הלוח ריק'); return; } area.value = (area.value.trim() ? area.value.replace(/\s+$/, '') + '\n' : '') + t; count(); }
+      catch (err) { toast('לחיצה ארוכה בתוך התיבה, ואז "הדבקה"'); area.focus(); }
+    };
+    sheet('רשימה שלמה', h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); const rows = linesOf(area.value); if (!rows.length) return; closeSheet(); for (const t of rows) list.push({ k: kind, t, s: 0 }); changed(); toast(rows.length > 1 ? `נוספו ${rows.length} שורות` : 'נוספה שורה אחת'); } },
+      area,
+      navigator.clipboard && navigator.clipboard.readText ? h('button', { class: 'btn', type: 'button', onclick: fromBoard }, 'להדביק מה שהעתקתי') : null,
+      h('small', { class: 'muted' }, 'סימן לפני כל שורה, אם רוצים:'), chips, go));
+    setTimeout(() => area.focus(), 50);
   }
   const box = (title, num, list, extra = '', tags = [], lead = []) => h('div', { class: 'pl-box ' + extra },
     h('div', { class: 'pl-boxhead' }, num != null ? h('span', { class: 'pl-num' }, String(num)) : null, h('span', { class: 'pl-day' }, title), tags.length ? h('span', { class: 'pl-tags' }, ...tags) : null, h('span', { class: 'pl-gap' }), addButton(list)),

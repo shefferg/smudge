@@ -51,14 +51,14 @@ function dieCut(src, r = 9) {
   c.globalCompositeOperation = 'source-atop'; c.fillStyle = '#FFFDF9'; c.fillRect(0, 0, out.width, out.height); c.globalCompositeOperation = 'source-over';
   c.drawImage(src, r + 2, r + 2); return out;
 }
-function shape(draw) { const cv = mk(100 * K, 100 * K), c = cv.getContext('2d'); c.scale(K, K); draw(c); return dieCut(cv); }
-function word([text, bg, kind, ink = '#1E1D1C']) {
+function shape(draw, bare) { const cv = mk(100 * K, 100 * K), c = cv.getContext('2d'); c.scale(K, K); draw(c); return bare ? cv : dieCut(cv); }
+function word([text, bg, kind, ink = '#1E1D1C'], bare) {
   const font = '700 30px Karantina, Assistant, sans-serif', probe = mk(4, 4).getContext('2d'); probe.font = font;
   const tw = Math.ceil(probe.measureText(text).width), w = tw + (kind === 'flag' ? 46 : 36), hgt = 46, cv = mk(w * K, hgt * K), c = cv.getContext('2d');
   c.scale(K, K); c.fillStyle = bg; c.beginPath();
   if (kind === 'flag') { c.moveTo(0, 0); c.lineTo(w, 0); c.lineTo(w - 9, hgt / 2); c.lineTo(w, hgt); c.lineTo(0, hgt); c.lineTo(9, hgt / 2); c.closePath(); } else c.roundRect(0, 0, w, hgt, hgt / 2);
   c.fill(); c.fillStyle = ink; c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = 'rtl'; c.fillText(text, w / 2, hgt / 2 + 2);
-  return dieCut(cv, 7);
+  return bare ? cv : dieCut(cv, 7);
 }
 // ---- many more: small helpers, then the drawings by family ----
 const poly = (c, pts, col) => { c.fillStyle = col; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
@@ -183,19 +183,21 @@ export const STICKERS = [
   { name: 'מילים', items: [...W(WORDS, 'w'), ...W(MORE_WORDS, 'm')] },
 ];
 const cache = new Map();
-// The sticker itself, ready to be laid on the page. Words wait for the fonts before they are kept.
-export function stickerCanvas(id) {
-  if (cache.has(id)) return cache.get(id);
+// The sticker itself, ready to be laid on the page. bare: without the white edge. Words wait for the fonts before they are kept.
+export function stickerCanvas(id, bare = false) {
+  const key = bare ? id + '|bare' : id;
+  if (cache.has(key)) return cache.get(key);
   for (const cat of STICKERS) for (const [sid, , draw, w, lettered] of cat.items) if (sid === id) {
-    const cv = w ? word(w) : shape(draw);
-    if (!(w || lettered) || !document.fonts || document.fonts.status === 'loaded') cache.set(id, cv);
+    const cv = w ? word(w, bare) : shape(draw, bare);
+    if (!(w || lettered) || !document.fonts || document.fonts.status === 'loaded') cache.set(key, cv);
     return cv;
   }
   return null;
 }
 // The same sticker as a picture for a button. Made once.
 const urls = new Map();
-export function stickerUrl(id) {
-  if (urls.has(id)) return urls.get(id);
-  const url = stickerCanvas(id).toDataURL(); if (cache.has(id)) urls.set(id, url); return url;
+export function stickerUrl(id, bare = false) {
+  const key = bare ? id + '|bare' : id;
+  if (urls.has(key)) return urls.get(key);
+  const url = stickerCanvas(id, bare).toDataURL(); if (cache.has(key)) urls.set(key, url); return url;
 }

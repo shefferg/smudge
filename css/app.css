@@ -525,3 +525,12 @@ p { margin: 0; }
   .layer { flex: 1 0 auto; padding: 0 6px; font-size: 12.5px; } .layer-n { display: none; } .layer.on { font-size: 13.5px; }
   .layer.order { font-size: 0; gap: 0; padding: 0 8px; } .layer.text-mark { flex: 0 0 24px; padding: 0; }
 }
+
+/* trimming a picture, the ruler, bare stickers, a pasted list */
+.crop-view { display: block; margin: 0 auto; max-width: 100%; border-radius: 3px; touch-action: none; -webkit-user-select: none; user-select: none; cursor: move; }
+.piece-row .btn { display: inline-flex; align-items: center; gap: 7px; }
+.mini-btn.rule { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 0 12px; border-radius: 18px; font-size: 13px; }
+.mini-btn.rule.on { background: var(--black); color: var(--ground); }
+.chip.small { min-height: 34px; padding: 0 11px; font-size: 13px; }
+.chips.edge { padding: 2px 4px 0; }
+textarea.field.tall { min-height: 190px; resize: vertical; line-height: 1.5; }

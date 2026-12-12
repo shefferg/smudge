@@ -26,6 +26,7 @@ const MAX_LAYERS = 8;
 
 export async function openStudio(root, page, { onExit }) {
   let palette = (await store.meta('palette')) || 0;
+  let bare = (await store.meta('stickeredge')) === 'bare'; // stickers without their white edge
   const planner = page.kind !== 'art', cover = page.id === 'cover';
   const canvas = h('canvas', { class: 'page-canvas', 'aria-label': 'העמוד' });
   const top = planner ? h('canvas', { class: 'page-canvas over', 'aria-label': 'העמוד' }) : null;
@@ -35,6 +36,7 @@ export async function openStudio(root, page, { onExit }) {
   const stage = h('div', { class: 'stage' }, wrap);
   const eng = new Engine(canvas, { paper: page.paper || 'plain', top, layers: page.stack && page.stack.layers, split: page.stack ? page.stack.split : 2 });
   await eng.load((id) => store.blob(`${page.id}:${id}`));
+  eng.dotted = page.paper === 'dots'; eng.snap = (await store.meta('rulersnap')) !== 'off';
   if (planner) await renderPlanner(ghost, page, { readonly: true });
 
   const kindOf = () => KINDS[eng.kinds[eng.active]];
@@ -125,6 +127,7 @@ export async function openStudio(root, page, { onExit }) {
     }
     paint(); sheet('סדר השכבות', list);
   }
+  const RULER = 'M3 16L16 3l5 5L8 21zM7 13l2 2M10 10l2 2M13 7l2 2';
   const EYE = 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z', EYE_OFF = 'M3 3l18 18M10.6 5.2A9.5 9.5 0 0112 5c6 0 10 7 10 7a17 17 0 01-3.2 3.9M6.3 6.3A17 17 0 002 12s4 7 10 7c1.6 0 3-.4 4.3-1';
 
   // ---- tray ----
@@ -146,6 +149,70 @@ export async function openStudio(root, page, { onExit }) {
     });
     document.body.append(input); input.click(); setTimeout(() => input.remove(), 60000);
   }
+  // ---- trimming a picture before it is glued ----
+  function cropSheet() {
+    const p = eng.piece; if (!p || !p.src) return;
+    const src = p.src, SW = src.width, SH = src.height, PAD = 12, k = Math.min((Math.min(innerWidth, 620) - 56 - PAD * 2) / SW, (innerHeight * 0.44) / SH), dpr = Math.min(2, window.devicePixelRatio || 1); // PAD: room round the picture, so the corners can be seen and caught at its very edge
+    const vw = Math.round(SW * k), vh = Math.round(SH * k), MIN = Math.min(SW, SH, 44 / k), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const view = h('canvas', { class: 'crop-view', width: Math.round((vw + PAD * 2) * dpr), height: Math.round((vh + PAD * 2) * dpr), style: { width: vw + PAD * 2 + 'px', height: vh + PAD * 2 + 'px' }, role: 'img', 'aria-label': 'התמונה, עם מסגרת החיתוך' }), c = view.getContext('2d');
+    const whole = () => ({ x: 0, y: 0, w: SW, h: SH });
+    let r = p.crop ? { x: p.crop.x, y: p.crop.y, w: p.crop.w, h: p.crop.h } : whole(), round = !!(p.crop && p.crop.round), ratio = round ? 1 : null, mode = round ? 'round' : 'free', grab = null;
+    const draw = () => {
+      c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, view.width, view.height); c.setTransform(dpr * k, 0, 0, dpr * k, PAD * dpr, PAD * dpr); c.drawImage(src, 0, 0);
+      c.fillStyle = 'rgba(20,18,16,.62)'; c.beginPath(); c.rect(0, 0, SW, SH);
+      if (round) c.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, 7); else c.rect(r.x, r.y, r.w, r.h);
+      c.fill('evenodd');
+      c.strokeStyle = '#FFFDF9'; c.lineWidth = 1.5 / k; c.setLineDash(round ? [6 / k, 5 / k] : []); c.strokeRect(r.x, r.y, r.w, r.h); c.setLineDash([]);
+      if (round) { c.beginPath(); c.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, 7); c.stroke(); }
+      const L = Math.min(20 / k, r.w / 3, r.h / 3); c.lineWidth = 5 / k; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); // the corners to pull
+      for (const [x, y, sx, sy] of [[r.x, r.y, 1, 1], [r.x + r.w, r.y, -1, 1], [r.x, r.y + r.h, 1, -1], [r.x + r.w, r.y + r.h, -1, -1]]) { c.moveTo(x, y + L * sy); c.lineTo(x, y); c.lineTo(x + L * sx, y); }
+      c.strokeStyle = 'rgba(20,18,16,.75)'; c.lineWidth = 8 / k; c.stroke(); c.strokeStyle = '#FFFDF9'; c.lineWidth = 4.5 / k; c.stroke(); // dark under white: seen on any picture
+    };
+    // keep the chosen proportions: the side or corner opposite the one being pulled stays put
+    const keep = (q, hx, vy) => {
+      const ax = hx < 0 ? 1 : hx > 0 ? 0 : 0.5, ay = vy < 0 ? 1 : vy > 0 ? 0 : 0.5, px = q.x + ax * q.w, py = q.y + ay * q.h;
+      const room = (a, at, size) => (a === 0 ? size - at : a === 1 ? at : 2 * Math.min(at, size - at));
+      let w = hx && vy ? Math.max(q.w, q.h * ratio) : hx ? q.w : q.h * ratio;
+      w = Math.min(w, room(ax, px, SW), room(ay, py, SH) * ratio); const hh = w / ratio;
+      return { x: px - ax * w, y: py - ay * hh, w, h: hh };
+    };
+    const at = (e) => { const b = view.getBoundingClientRect(), z = b.width / (vw + PAD * 2); return { x: (e.clientX - b.left - PAD * z) / (k * z), y: (e.clientY - b.top - PAD * z) / (k * z) }; };
+    view.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); view.setPointerCapture(e.pointerId);
+      const q = at(e), m = 26 / k, inX = q.x > r.x - m && q.x < r.x + r.w + m, inY = q.y > r.y - m && q.y < r.y + r.h + m;
+      const dl = Math.abs(q.x - r.x), dr = Math.abs(q.x - r.x - r.w), dt = Math.abs(q.y - r.y), db = Math.abs(q.y - r.y - r.h);
+      const hx = inY && Math.min(dl, dr) < m ? (dl < dr ? -1 : 1) : 0, vy = inX && Math.min(dt, db) < m ? (dt < db ? -1 : 1) : 0;
+      if (hx || vy) grab = { hx, vy, q, r: { ...r } };
+      else if (q.x > r.x && q.x < r.x + r.w && q.y > r.y && q.y < r.y + r.h) grab = { move: true, q, r: { ...r } };
+    });
+    view.addEventListener('pointermove', (e) => {
+      if (!grab) return; e.preventDefault();
+      const q = at(e), dx = q.x - grab.q.x, dy = q.y - grab.q.y, o = grab.r;
+      if (grab.move) r = { ...o, x: clamp(o.x + dx, 0, SW - o.w), y: clamp(o.y + dy, 0, SH - o.h) };
+      else {
+        let x0 = o.x, y0 = o.y, x1 = o.x + o.w, y1 = o.y + o.h;
+        if (grab.hx < 0) x0 = clamp(x0 + dx, 0, x1 - MIN); if (grab.hx > 0) x1 = clamp(x1 + dx, x0 + MIN, SW);
+        if (grab.vy < 0) y0 = clamp(y0 + dy, 0, y1 - MIN); if (grab.vy > 0) y1 = clamp(y1 + dy, y0 + MIN, SH);
+        r = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; if (ratio) r = keep(r, grab.hx, grab.vy);
+      }
+      draw();
+    });
+    const drop = () => { grab = null; }; view.addEventListener('pointerup', drop); view.addEventListener('pointercancel', drop);
+    const MODES = [['free', 'חופשי', null], ['sq', 'ריבוע', 1], ['tall', 'לאורך 3:4', 3 / 4], ['wide', 'לרוחב 4:3', 4 / 3], ['round', 'עיגול', 1]];
+    const chips = h('div', { class: 'chips' });
+    const paint = () => chips.replaceChildren(...MODES.map(([id, name, rt]) => h('button', { type: 'button', class: 'chip' + (mode === id ? ' on' : ''), 'aria-pressed': String(mode === id), onclick: () => {
+      mode = id; ratio = rt; round = id === 'round';
+      if (ratio) { const w = r.w / r.h > ratio ? r.h * ratio : r.w, hh = w / ratio; r = { x: r.x + (r.w - w) / 2, y: r.y + (r.h - hh) / 2, w, h: hh }; }
+      paint(); draw();
+    } }, name)));
+    paint(); draw();
+    sheet('לחתוך את התמונה', h('div', { class: 'helpers' },
+      h('p', { class: 'muted' }, 'מושכים את הפינות או את הצדדים. גרירה בתוך המסגרת מזיזה אותה.'),
+      view, chips,
+      h('div', { class: 'piece-row' },
+        h('button', { class: 'btn', onclick: () => { r = whole(); mode = 'free'; ratio = null; round = false; paint(); draw(); } }, 'כל התמונה'),
+        h('button', { class: 'btn primary', onclick: () => { const all = !round && r.w > SW - 1 && r.h > SH - 1; closeSheet(); eng.cropPiece(all ? null : r, round); paintTray(); } }, 'לחתוך'))));
+  }
   let custom = null; // a colour mixed by hand
   let stickerCat = 0, stickerId = null;
   const paperFam = { strip: 3, other: 0 }; // washi opens on the tapes, the rest on plain papers
@@ -165,6 +232,7 @@ export async function openStudio(root, page, { onExit }) {
           h('label', { class: 'slider' }, 'סיבוב', h('input', { type: 'range', class: 'even', min: -180, max: 180, value: Math.round(p.r * 57.3), oninput: (e) => { p.r = e.target.value / 57.3; eng.render(); } }))),
         // a picture from the gallery or the camera can be laid down partly see-through
         p.photo ? (() => { const pct = h('b', { class: 'pct' }, Math.round(p.a * 100) + '%'); return h('div', { class: 'piece-row' }, h('label', { class: 'slider' }, 'אטימות', h('input', { type: 'range', class: 'even', min: 5, max: 100, step: 5, value: Math.round(p.a * 100), 'aria-label': 'אטימות התמונה באחוזים', oninput: (e) => { p.a = e.target.value / 100; pct.textContent = e.target.value + '%'; eng.render(); } }), pct)); })() : null,
+        p.src ? h('div', { class: 'piece-row start' }, h('button', { class: 'btn', onclick: cropSheet }, svg('M6 2v16h16M2 6h16v16', 18), p.crop ? 'לחתוך אחרת' : 'לחתוך את התמונה')) : null,
         h('div', { class: 'piece-row' }, h('button', { class: 'btn', onclick: () => eng.cancelPiece() }, 'ביטול'), h('button', { class: 'btn primary', onclick: () => eng.glue() }, 'להדביק')));
       return;
     }
@@ -194,12 +262,17 @@ export async function openStudio(root, page, { onExit }) {
     }
     if (t.kind === 'sticker') {
       rows.push(sec('איזו מדבקה'), h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי מדבקות' }, ...STICKERS.map((cat, i) => h('button', { class: 'pick text' + (i === stickerCat ? ' on' : ''), role: 'tab', 'aria-selected': String(i === stickerCat), onclick: () => { stickerCat = i; paintTray(); } }, cat.name))),
-        h('div', { class: 'picker', 'aria-label': 'מדבקות' }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': 'מדבקה: ' + name, title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id); eng.placeSticker(stickerCanvas(id)); } }, h('img', { alt: '', draggable: 'false', loading: 'lazy', src: stickerUrl(id) })))));
+        h('div', { class: 'picker', 'aria-label': 'מדבקות' }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': 'מדבקה: ' + name, title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id, bare); eng.placeSticker(stickerCanvas(id, bare)); } }, h('img', { alt: '', draggable: 'false', loading: 'lazy', src: stickerUrl(id, bare) })))),
+        h('div', { class: 'chips edge', role: 'group', 'aria-label': 'שוליים של המדבקה' }, ...[[false, 'עם שוליים לבנים'], [true, 'בלי שוליים']].map(([v, name]) => h('button', { class: 'chip small' + (bare === v ? ' on' : ''), 'aria-pressed': String(bare === v), onclick: () => { bare = v; store.setMeta('stickeredge', v ? 'bare' : 'edge'); if (stickerId) eng.sticker = () => stickerCanvas(stickerId, bare); paintTray(); } }, name))));
     }
     if (t.kind === 'photo') rows.push(h('div', { class: 'piece-row start' }, h('button', { class: 'btn primary', onclick: () => pickPhoto(false) }, 'מהגלריה או מקובץ'), h('button', { class: 'btn', onclick: () => pickPhoto(true) }, 'לצלם עכשיו')));
     if (t.kind === 'text') rows.push(h('div', { class: 'piece-row' }, h('button', { class: 'btn primary', onclick: () => setTool(cur) }, 'לכתוב מילה')));
     // size, then colour
-    if (t.size) rows.push(sec('גודל'), h('label', { class: 'slider' }, h('i', { class: 'sz small' }), h('input', { type: 'range', min: 0, max: 100, value: Math.round(eng.size01() * 100), 'aria-label': 'גודל הכלי', oninput: (e) => eng.setSize01(e.target.value / 100) }), h('i', { class: 'sz big' })));
+    if (t.size) {
+      const size = h('label', { class: 'slider' }, h('i', { class: 'sz small' }), h('input', { type: 'range', min: 0, max: 100, value: Math.round(eng.size01() * 100), 'aria-label': 'גודל הכלי', oninput: (e) => eng.setSize01(e.target.value / 100) }), h('i', { class: 'sz big' }));
+      rows.push(sec('גודל'), t.kind !== 'brush' ? size : h('div', { class: 'piece-row' }, size,
+        h('button', { class: 'mini-btn rule' + (eng.ruler ? ' on' : ''), 'aria-pressed': String(eng.ruler), title: 'קו ישר עם סרגל', onclick: () => { eng.ruler = !eng.ruler; paintTray(); if (eng.ruler) toast(eng.dotted && eng.snap ? 'גוררים מנקודה לנקודה, והקו יוצא ישר ונצמד לנקודות' : 'גוררים מנקודה לנקודה, והקו יוצא ישר'); } }, svg(RULER, 17), 'סרגל')));
+    }
     const usesColor = (t.kind === 'brush' && !t.fixed) || t.kind === 'stamp' || t.kind === 'text';
     if (usesColor) {
       const cols = [...PALETTES[palette].colors, INK, '#FFFDF9'], pick = (c) => { eng.color = c; paintTray(); };
@@ -220,6 +293,8 @@ export async function openStudio(root, page, { onExit }) {
       toggle('מסגרת מסקינג טייפ', 'הצבע לא נכנס לשוליים. מסירים ונשארת מסגרת נקייה', () => eng.tape, (v) => eng.setTape(v)),
       toggle('סימטריה', 'כל קו מצטייר גם בצד השני של העמוד', () => eng.sym, (v) => { eng.sym = v; }),
       toggle('קו חלק', 'היד רועדת? הקו מתיישר תוך כדי ציור', () => eng.smooth, (v) => { eng.smooth = v; }),
+      toggle('סרגל', 'כל קו יוצא ישר, מהנקודה שבה נוגעים עד הנקודה שבה מרימים', () => eng.ruler, (v) => { eng.ruler = v; paintTray(); }),
+      eng.dotted ? toggle('הסרגל נצמד לנקודות', 'קצות הקו נתפסים בנקודות של הדף, כדי לצייר טבלאות ומסגרות מדויקות', () => eng.snap, (v) => { eng.snap = v; store.setMeta('rulersnap', v ? 'on' : 'off'); }) : null,
       h('button', { class: 'btn', onclick: layersSheet }, 'סדר השכבות'),
       h('button', { class: 'btn', onclick: () => { closeSheet(); eng.clearLayer(); toast('השכבה נוקתה. אפשר לבטל'); } }, `לנקות את שכבת ${kindOf().name}`),
       h('button', { class: 'btn', onclick: async () => { closeSheet(); const blob = await new Promise((r) => eng.flat(1).toBlob(r, 'image/png')); try { await saveImage(blob, 'smudge-page.png'); } catch (err) { toast('לא הצלחתי לשמור את התמונה'); } } }, 'לשמור את העמוד כתמונה'),
