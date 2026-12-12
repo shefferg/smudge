@@ -1,0 +1,11 @@
+{
+  "appId": "com.pagebypage.smudge",
+  "appName": "Smudge",
+  "webDir": "www",
+  "backgroundColor": "#FBF7F1",
+  "ios": { "contentInset": "never", "scrollEnabled": false },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "native", "initialViewportFitValueHint": "cover", "style": "LIGHT" }
+  }
+}

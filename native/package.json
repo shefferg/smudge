@@ -1,0 +1,21 @@
+{
+  "name": "smudge-native",
+  "private": true,
+  "description": "The App Store and Google Play apps of Smudge. The app itself is the website in the folder above; this folder only wraps it.",
+  "scripts": {
+    "web": "node scripts/copy-web.mjs",
+    "sync": "npm run web && cap sync",
+    "icons": "capacitor-assets generate --iconBackgroundColor '#FBF7F1' --iconBackgroundColorDark '#FBF7F1' --splashBackgroundColor '#FBF7F1' --splashBackgroundColorDark '#FBF7F1'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/share": "^9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0"
+  }
+}

@@ -1,5 +1,6 @@
 // The creation page: the layers are tabs on top of the page, and a tray holds the
 // tools that belong to the layer in hand.
+import { saveImage } from './native.js';
 import { h, svg, sheet, closeSheet, ask, toast, confirmSheet } from './ui.js';
 import { store } from './store.js';
 import { Engine, TOOLS } from './engine.js';
@@ -221,7 +222,7 @@ export async function openStudio(root, page, { onExit }) {
       toggle('קו חלק', 'היד רועדת? הקו מתיישר תוך כדי ציור', () => eng.smooth, (v) => { eng.smooth = v; }),
       h('button', { class: 'btn', onclick: layersSheet }, 'סדר השכבות'),
       h('button', { class: 'btn', onclick: () => { closeSheet(); eng.clearLayer(); toast('השכבה נוקתה. אפשר לבטל'); } }, `לנקות את שכבת ${kindOf().name}`),
-      h('button', { class: 'btn', onclick: async () => { closeSheet(); const blob = await new Promise((r) => eng.flat(1).toBlob(r, 'image/png')); const a = h('a', { href: URL.createObjectURL(blob), download: 'smudge-page.png' }); document.body.append(a); a.click(); a.remove(); } }, 'לשמור את העמוד כתמונה'),
+      h('button', { class: 'btn', onclick: async () => { closeSheet(); const blob = await new Promise((r) => eng.flat(1).toBlob(r, 'image/png')); try { await saveImage(blob, 'smudge-page.png'); } catch (err) { toast('לא הצלחתי לשמור את התמונה'); } } }, 'לשמור את העמוד כתמונה'),
       h('button', { class: 'btn danger', onclick: () => { closeSheet(); removePage(); } }, cover ? 'לנקות את הכריכה' : 'למחוק את העמוד')));
   }
 

@@ -1,4 +1,5 @@
 // Smudge: the notebook (home), journal pages, and the way into the creation page.
+import { isApp } from './native.js';
 import { h, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
 import { store, uid } from './store.js';
 import { openStudio } from './studio.js';
@@ -348,7 +349,7 @@ async function home() {
 function about() {
   sheet('Smudge', h('div', { class: 'ask' },
     h('p', {}, 'יומן שהוא גם סטודיו: דפי יומן ועמודי יצירה באותה מחברת.'),
-    h('p', { class: 'muted' }, 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.'),
+    h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.'),
     h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page')));
 }
 
@@ -484,7 +485,7 @@ document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.prev
 window.addEventListener('hashchange', route);
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && current.flush) current.flush(); });
 route();
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !isApp) { // an app has its files with it and updates through the store
   // When a new version takes over, the files on screen may be a mix of old and new: start clean.
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; if (!location.hash || location.hash === '#/') location.reload(); else toast('יש גרסה חדשה. היא תיטען בחזרה למחברת'); });
