@@ -27,33 +27,68 @@ async function run(store, mode, fn) {
     t.onabort = () => rej(t.error);
   });
 }
+// Several journals live side by side. The first one ('main') keeps the names everything had before there were several;
+// the others mark their pages with their id (page.j) and keep their own settings under 'name@id'.
+let jid = 'main';
+const jkey = (k, j = jid) => (j === 'main' ? k : `${k}@${j}`);
+export const isCover = (p) => !!p && /^cover(-|$)/.test(p.id);
 export const store = {
+  journal: () => jid,
+  use(id) { jid = id || 'main'; },
+  coverId: (j = jid) => (j === 'main' ? 'cover' : 'cover-' + j),
+  jmeta(key, j) { return this.meta(jkey(key, j)); },
+  setJmeta(key, val, j) { return this.setMeta(jkey(key, j), val); },
+  // The journals on the shelf: [{ id, name, lang, created }]. A notebook from before there were several becomes the first.
+  async journals() {
+    let list = await this.meta('journals');
+    if (!list) {
+      const [all, cover] = await Promise.all([run('pages', 'readonly', (s) => s.getAll()), this.meta('cover')]);
+      list = all.length || cover ? [{ id: 'main', name: (cover && cover.name) || 'היומן שלי', lang: 'he', created: Date.now() }] : [];
+      await this.setMeta('journals', list);
+      if (list.length && !(await this.meta('guide'))) await this.setMeta('guide', { off: true }); // whoever was here before the help bubbles does not need them
+    }
+    return list;
+  },
+  saveJournals(list) { return this.setMeta('journals', list); },
+  async countPages(j) { return (await run('pages', 'readonly', (s) => s.getAll())).filter((p) => !isCover(p) && (p.j || 'main') === j).length; },
+  // Remove a journal with every page, layer and setting of its own.
+  async delJournal(j) {
+    const all = await run('pages', 'readonly', (s) => s.getAll());
+    for (const p of all) if ((p.j || 'main') === j || p.id === this.coverId(j)) {
+      await run('pages', 'readwrite', (s) => s.delete(p.id));
+      await run('blobs', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${p.id}:`, `${p.id}:\uffff`)));
+    }
+    for (const k of ['order', 'cover', 'key', 'holidays', 'guide']) await run('meta', 'readwrite', (s) => s.delete(jkey(k, j)));
+    await this.saveJournals((await this.journals()).filter((x) => x.id !== j));
+  },
   async pages() {
-    const [all, order] = await Promise.all([run('pages', 'readonly', (s) => s.getAll()), this.meta('order')]);
-    const byId = new Map(all.filter((p) => p.id !== 'cover').map((p) => [p.id, p])); // the cover is kept apart from the pages
+    const [all, order] = await Promise.all([run('pages', 'readonly', (s) => s.getAll()), this.jmeta('order')]);
+    const byId = new Map(all.filter((p) => !isCover(p) && (p.j || 'main') === jid).map((p) => [p.id, p])); // the cover is kept apart from the pages
     const out = [];
     for (const id of order || []) if (byId.has(id)) { out.push(byId.get(id)); byId.delete(id); }
     return out.concat([...byId.values()].sort((a, b) => a.created - b.created));
   },
   page: (id) => run('pages', 'readonly', (s) => s.get(id)),
   async putPage(p, append) {
+    if (!p.j && jid !== 'main') p.j = jid;
     await run('pages', 'readwrite', (s) => s.put(p));
     if (append) {
-      const order = (await this.meta('order')) || [];
-      if (!order.includes(p.id)) { order.push(p.id); await this.setMeta('order', order); }
+      const order = (await this.jmeta('order')) || [];
+      if (!order.includes(p.id)) { order.push(p.id); await this.setJmeta('order', order); }
     }
   },
   // Put a page at a given place in the notebook (0 is the first page). Also used to move one.
   async placePage(p, index) {
+    if (!p.j && jid !== 'main') p.j = jid;
     await run('pages', 'readwrite', (s) => s.put(p));
     const ids = (await this.pages()).map((x) => x.id).filter((id) => id !== p.id);
     ids.splice(Math.max(0, Math.min(ids.length, index)), 0, p.id);
-    await this.setMeta('order', ids);
+    await this.setJmeta('order', ids);
   },
   async delPage(id) {
     await run('pages', 'readwrite', (s) => s.delete(id));
-    const order = ((await this.meta('order')) || []).filter((x) => x !== id);
-    await this.setMeta('order', order);
+    const order = ((await this.jmeta('order')) || []).filter((x) => x !== id);
+    await this.setJmeta('order', order);
     await run('blobs', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`))); // every layer of the page
   },
   blob: (key) => run('blobs', 'readonly', (s) => s.get(key)),

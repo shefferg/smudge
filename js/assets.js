@@ -1,3 +1,4 @@
+import { isRtl } from './i18n.js';
 // Materials: palettes, papers, stencils and stamps. Everything is drawn in code,
 // so there are no image files to download and nothing here is copied artwork.
 import { knock } from './textures.js';
@@ -289,7 +290,7 @@ export function textCanvas(text, style, color) {
     x.fillStyle = style.border || style.bg; x.beginPath(); x.roundRect(0, 0, tw + pad * 2, th + pad * 2, style.round ? (th + pad * 2) / 2 : 3); x.fill(); x.restore();
     if (style.border) { x.fillStyle = style.bg; x.beginPath(); x.roundRect(7, 7, tw + pad * 2 - 14, th + pad * 2 - 14, style.round ? (th + pad * 2) / 2 : 3); x.fill(); }
   }
-  x.font = style.font; x.fillStyle = style.bg ? style.color : (color || style.color); x.textBaseline = 'middle'; x.direction = 'rtl'; x.textAlign = 'center';
+  x.font = style.font; x.fillStyle = style.bg ? style.color : (color || style.color); x.textBaseline = 'middle'; x.direction = isRtl() ? 'rtl' : 'ltr'; x.textAlign = 'center';
   if (spacing && 'letterSpacing' in x) x.letterSpacing = spacing + 'px';
   x.fillText(text, pad + tw / 2, pad + th / 2 + size * 0.04);
   if (style.patchy) {

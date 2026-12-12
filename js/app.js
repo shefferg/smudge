@@ -1,7 +1,9 @@
 // Smudge: the notebook (home), journal pages, and the way into the creation page.
 import { isApp } from './native.js';
 import { h, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
-import { store, uid } from './store.js';
+import { store, uid, isCover } from './store.js';
+import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n.js';
+import { guide, endGuide, resetGuide } from './guide.js';
 import { openStudio } from './studio.js';
 import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS, presetBlocks, sizePlanner, pageRange, eventsSheet } from './planner.js';
 import { maskOf } from './engine.js';
@@ -21,7 +23,8 @@ const KINDS = [
 ];
 const LISTS = ['ספרים לקרוא', 'סדרות וסרטים', 'רעיונות', 'מקומות לטייל', 'מתנות', 'דברים טובים שקרו', 'מידע חשוב', 'רמזים לסיסמאות'];
 const isArt = (p) => p.kind === 'art';
-const titleOf = (p) => (isArt(p) ? p.title || 'עמוד יצירה' : plannerTitle(p));
+const titleOf = (p) => (isArt(p) ? p.title || tr('עמוד יצירה') : plannerTitle(p));
+const posKey = () => 'smudge-pos-' + store.journal(); // where each journal was left open
 
 let insertAt = null; // where the next new page goes: null is the end of the notebook, a number is that place from the start
 async function createPage(kind, opts) {
@@ -34,7 +37,7 @@ async function createPage(kind, opts) {
   let made = 0;
   const make = async (o) => {
     const page = { id: uid(), created: Date.now(), kind, paper: kind === 'art' ? o.paper || 'plain' : 'dots' };
-    if (kind === 'art') page.title = 'עמוד יצירה';
+    if (kind === 'art') page.title = tr('עמוד יצירה');
     else { page.data = newPlanner(kind, new Date(), o); const look = await store.meta('titlestyle'); if (look) page.data.ts = { ...look };
       if (kind === 'year') { const mk = await store.meta('yearmark'); if (mk) page.data.mark = { ...mk }; }
       if (kind === 'week' && (await store.meta('weekhabits')) === 'off') page.data.noHabits = true; // the habit tracker stays the way it was last left // the title design chosen last
@@ -47,7 +50,7 @@ async function createPage(kind, opts) {
   };
   const first = await make(opts || {}), count = (await store.pages()).length;
   if (opts && opts.twice) { const d = new Date(opts.y, opts.m + 6, 1); await make({ y: d.getFullYear(), m: d.getMonth() }); }
-  pos = insertAt == null ? count : insertAt + 1; insertAt = null; sessionStorage.setItem('smudge-pos', pos);
+  pos = insertAt == null ? count : insertAt + 1; insertAt = null; sessionStorage.setItem(posKey(), pos);
   location.hash = (isArt(first) ? '#/s/' : '#/p/') + first.id;
 }
 // The month the notebook is in at the place where the new page will go: taken from the nearest dated page before it.
@@ -96,7 +99,7 @@ function ytrackSheet() {
   ];
   const chips = h('div', { class: 'chips' }), input = h('input', { class: 'field', placeholder: 'או משהו אחר, למשל: ימים בלי סוכר', maxlength: 30, enterkeyhint: 'done' });
   const paint = () => chips.replaceChildren(...years.map((y) => h('button', { type: 'button', class: 'chip' + (y === year ? ' on' : ''), 'aria-pressed': String(y === year), onclick: () => { year = y; paint(); } }, String(y))));
-  const go = (title, legend) => { closeSheet(); createPage('ytrack', { y: year, title, legend: legend && legend.map((l) => ({ ...l })) }); };
+  const go = (title, legend) => { closeSheet(); createPage('ytrack', { y: year, title: tr(title), legend: legend && legend.map((l) => ({ ...l, name: tr(l.name) })) }); };
   paint();
   sheet('מעקב שנתי', h('form', { class: 'helpers', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (t) go(t); else input.focus(); } },
     h('p', { class: 'muted' }, 'עמוד אחד לכל השנה: עמודה לכל חודש, ריבוע לכל יום. בוחרים צבע מהמקרא ונוגעים בריבוע. את הצבעים ואת השמות שלהם אפשר לשנות בעמוד עצמו.'),
@@ -124,7 +127,7 @@ async function weekSheet() {
   const key = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const have = new Set((await store.pages()).filter((p) => p.kind === 'week').map((p) => p.data.start)), taken = (d) => have.has(key(d));
   const from = here ? 1 : 0; let pick = weeks.findIndex((d, i) => i >= from && !taken(d)); if (pick < 0) pick = from; const chips = h('div', { class: 'chips' });
-  const name = (d, i) => { const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6), r = `\u2066${d.getDate()}.${d.getMonth() + 1}–${e.getDate()}.${e.getMonth() + 1}\u2069`; return !here ? r : i === 1 ? `השבוע · ${r}` : i === 0 ? `שבוע שעבר · ${r}` : i === 2 ? `שבוע הבא · ${r}` : r; };
+  const name = (d, i) => { const e = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6), r = `\u2066${dayMonth(d.getDate(), d.getMonth() + 1)}–${dayMonth(e.getDate(), e.getMonth() + 1)}\u2069`; return !here ? r : i === 1 ? tr('השבוע · {r}', { r }) : i === 0 ? tr('שבוע שעבר · {r}', { r }) : i === 2 ? tr('שבוע הבא · {r}', { r }) : r; };
   const paint = () => chips.replaceChildren(...weeks.map((d, i) => h('button', { class: 'chip' + (i === pick ? ' on' : ''), disabled: taken(d), 'aria-pressed': String(i === pick), title: taken(d) ? 'כבר במחברת' : null, onclick: () => { pick = i; paint(); } }, taken(d) ? '✓ ' : '', name(d, i))));
   paint();
   sheet('איזה שבוע?', h('div', { class: 'helpers' },
@@ -164,7 +167,7 @@ function yearSheet() {
 // A list: one subject, and a line for each thing in it.
 function listSheet() {
   const input = h('input', { class: 'field', placeholder: 'או שם משלך, למשל: מתכונים לנסות', maxlength: 30, enterkeyhint: 'done' });
-  const go = (title) => { closeSheet(); createPage('list', { title }); };
+  const go = (title) => { closeSheet(); createPage('list', { title: tr(title) }); }; // a ready name is written in the journal's language
   sheet('רשימה', h('form', { class: 'helpers', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (t) go(t); else input.focus(); } },
     h('p', { class: 'muted' }, 'עמוד לנושא אחד שממשיך להתמלא לאורך השנה. מוסיפים שורה אחרי שורה. מי שרוצה יכול לשים סימן לפני שורה (משימה, הערה ועוד).'),
     h('b', {}, 'על מה הרשימה?'),
@@ -190,9 +193,9 @@ async function parts(page) {
 
 // ---------- the cover ----------
 const COVERS = [['#26354F', 'כחול לילה'], ['#232326', 'שחור'], ['#5C6B3C', 'זית'], ['#B5727B', 'ורוד עתיק'], ['#2F6F68', 'טורקיז עמוק'], ['#B79367', 'קראפט'], ['#7A2E3A', 'בורדו'], ['#C99A2E', 'חרדל']];
-const getCover = async () => ({ color: COVERS[0][0], name: 'היומן שלי', line: String(new Date().getFullYear()), label: true, band: true, ...((await store.meta('cover')) || {}) });
+const getCover = async (j) => ({ color: COVERS[0][0], name: tr('היומן שלי'), line: String(new Date().getFullYear()), label: true, band: true, ...((await store.jmeta('cover', j)) || {}) });
 async function coverLeaf(onopen) {
-  const cv = await getCover(), art = await store.page('cover'); if (art) await freshThumb(art);
+  const cv = await getCover(), art = await store.page(store.coverId()); if (art) await freshThumb(art);
   return h('button', { class: 'leaf cover', style: { backgroundColor: cv.color }, 'aria-label': 'כריכת המחברת. נגיעה פותחת אותה', onclick: onopen },
     art && art.thumb ? h('img', { class: 'cover-art', src: art.thumb, alt: '', draggable: 'false' }) : null,
     cv.band ? h('span', { class: 'elastic' }) : null,
@@ -201,7 +204,7 @@ async function coverLeaf(onopen) {
 // Colour, label and band are set here; painting and gluing on the cover happens on the creation page.
 async function coverSheet(redraw) {
   const cv = await getCover();
-  const keep = async () => { await store.setMeta('cover', cv); const art = await store.page('cover'); if (art && art.paper !== cv.color) { art.paper = cv.color; await store.putPage(art); } redraw(); };
+  const keep = async () => { await store.setJmeta('cover', cv); const art = await store.page(store.coverId()); if (art && art.paper !== cv.color) { art.paper = cv.color; await store.putPage(art); } redraw(); };
   const swatches = h('div', { class: 'cover-swatches' });
   const paint = () => swatches.replaceChildren(...COVERS.map(([c, name]) => h('button', { class: 'cover-swatch' + (cv.color === c ? ' on' : ''), style: { backgroundColor: c }, 'aria-label': name, title: name, 'aria-pressed': String(cv.color === c), onclick: () => { cv.color = c; paint(); keep(); } })));
   paint();
@@ -212,8 +215,8 @@ async function coverSheet(redraw) {
     toggle('תווית עם שם', 'פתק נייר במרכז הכריכה', 'label'), field('name', 'השם שעל התווית'), field('line', 'שורה קטנה מתחתיו'),
     toggle('גומייה', 'הגומייה שסוגרת את המחברת', 'band'),
     h('button', { class: 'btn primary', onclick: async () => {
-      if (!(await store.page('cover'))) await store.putPage({ id: 'cover', created: Date.now(), kind: 'art', paper: cv.color, title: 'הכריכה' });
-      closeSheet(); location.hash = '#/s/cover';
+      if (!(await store.page(store.coverId()))) await store.putPage({ id: store.coverId(), j: store.journal(), created: Date.now(), kind: 'art', paper: cv.color, title: tr('הכריכה') });
+      closeSheet(); location.hash = '#/s/' + store.coverId();
     } }, 'לצייר ולהדביק על הכריכה'),
     h('p', { class: 'muted' }, 'על הכריכה יוצרים כמו על כל עמוד: צבע, שבלונות, נייר, וואשי, חותמות ומילים.')));
 }
@@ -227,7 +230,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 async function freshThumb(page) {
   if (!page.stack || !page.thumb) return;
   const sig = JSON.stringify(page.stack.layers.map((l) => l.id)); if (page.thumbSig === sig) return;
-  const P = await parts(page), cv = mk(W / 2, H / 2), c = cv.getContext('2d'), cover = page.id === 'cover';
+  const P = await parts(page), cv = mk(W / 2, H / 2), c = cv.getContext('2d'), cover = isCover(page);
   if (!cover) c.drawImage(pagePaper(page.paper || 'plain'), 0, 0, cv.width, cv.height);
   c.drawImage(P.under, 0, 0, cv.width, cv.height); c.drawImage(P.over, 0, 0, cv.width, cv.height);
   if (!cover) grainOver(c, 0.5);
@@ -247,7 +250,7 @@ async function pageFace(page, width) {
 }
 async function home() {
   const pages = await store.pages(), n = pages.length;
-  if (pos == null) { const saved = sessionStorage.getItem('smudge-pos'); pos = saved == null ? (n ? n : 0) : +saved; }
+  if (pos == null) { const saved = sessionStorage.getItem(posKey()); pos = saved == null ? (n ? n : 0) : +saved; }
   pos = clamp(pos, 0, n + 1);
   const slot = h('div', { class: 'leaf-slot' });
   const label = h('div', { class: 'book-pos', 'aria-live': 'polite' });
@@ -264,12 +267,12 @@ async function home() {
       h('p', {}, n ? 'מה יהיה בו?' : 'אין נכון ולא נכון. מה יהיה בו?'),
       h('div', { class: 'next-grid' }, ...KINDS.map((k) => h('button', { class: 'next-btn' + (k.main ? ' main' : ''), onclick: () => { if (!swiped) { insertAt = null; createPage(k.id); } } }, svg(k.d), h('b', {}, k.name), h('small', {}, k.sub)))));
     const p = pages[i - 1], face = await pageFace(p, slot.clientWidth || 340);
-    const el = h('a', { class: 'leaf', draggable: 'false', href: (isArt(p) ? '#/s/' : '#/p/') + p.id, 'aria-label': titleOf(p) + '. נגיעה פותחת את העמוד', onclick: (e) => { if (swiped) e.preventDefault(); } }, face);
+    const el = h('a', { class: 'leaf', draggable: 'false', href: (isArt(p) ? '#/s/' : '#/p/') + p.id, 'aria-label': tr('{t}. נגיעה פותחת את העמוד', { t: titleOf(p) }), onclick: (e) => { if (swiped) e.preventDefault(); } }, face);
     el.room = face.room; return el;
   }
   let cur = null, seq = 0; // the leaf on show, and a counter so that a newer turn always wins over one still loading
   async function show(dir) {
-    const my = ++seq; sessionStorage.setItem('smudge-pos', pos);
+    const my = ++seq; sessionStorage.setItem(posKey(), pos);
     const el = await leafFor(pos); if (my !== seq) return;
     for (const k of [...slot.children]) if (k !== cur) k.remove(); // whatever was still turning is done
     const old = cur; cur = el;
@@ -279,32 +282,36 @@ async function home() {
     else slot.replaceChildren(el);
     if (el.room) el.room();
     const page = pos >= 1 && pos <= n ? pages[pos - 1] : null;
-    label.textContent = pos === 0 ? 'הכריכה' : page ? `עמוד ${pos} מתוך ${n} · ${titleOf(page)}` : n ? 'עמוד חדש, בסוף המחברת' : 'מחברת חדשה';
+    label.textContent = pos === 0 ? tr('הכריכה') : page ? tr('עמוד {a} מתוך {n} · {t}', { a: pos, n, t: titleOf(page) }) : tr(n ? 'עמוד חדש, בסוף המחברת' : 'מחברת חדשה');
     prev.disabled = pos === 0; next.disabled = pos === n + 1; corner.hidden = pos === 0 || pos === n + 1;
     mid.replaceChildren(pos === 0 ? h('button', { class: 'btn primary', onclick: () => go(1) }, 'לפתוח את המחברת')
       : page ? h('a', { class: 'btn primary', href: (isArt(page) ? '#/s/' : '#/p/') + page.id }, isArt(page) ? 'ליצור בעמוד' : 'לכתוב בעמוד') : h('span', { class: 'muted' }, 'בוחרים על העמוד'));
     links.replaceChildren(...[
-      n ? h('button', { class: 'link-btn', onclick: indexSheet }, svg('M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', 16), 'כל העמודים') : null,
-      pos === 0 ? h('button', { class: 'link-btn', onclick: () => coverSheet(() => { if (pos === 0) show(0); }) }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', 16), 'לעצב את הכריכה') : null,
+      n ? h('button', { class: 'link-btn lk-index', onclick: indexSheet }, svg('M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', 16), 'כל העמודים') : null,
+      pos === 0 ? h('button', { class: 'link-btn lk-cover', onclick: () => coverSheet(() => { if (pos === 0) show(0); }) }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', 16), 'לעצב את הכריכה') : null,
       pos <= n && n ? h('button', { class: 'link-btn', onclick: addHere }, svg('M12 5v14M5 12h14', 16), pos === 0 ? 'להוסיף עמוד בהתחלה' : 'להוסיף עמוד אחריו') : null,
       page ? h('button', { class: 'link-btn', onclick: moveSheet }, svg('M8 7l-4 4 4 4M4 11h16M16 13l4 4-4 4', 16), 'להזיז או למחוק') : null].filter(Boolean));
     getCover().then((cv) => book.style.setProperty('--cover', cv.color));
+    endGuide();
+    if (pos === 0) guide('cover', [['.leaf.cover', 'זאת הכריכה של היומן. נגיעה בה פותחת אותו.'], ['.lk-cover', 'כאן מעצבים את הכריכה: צבע, שם, וגם ציור והדבקות משלך.']]);
+    else if (!page) guide('book', [['.leaf.blank .next-grid', 'כאן בוחרים מה יהיה בעמוד החדש: עמוד יצירה חופשי, או עמוד תכנון ליום, לשבוע, לחודש ועוד.'], ['.book-nav', 'מדפדפים עם הכפתורים האלה, או גוררים את הדף כמו במחברת.']]);
+    else if (n > 1) guide('index', [['.lk-index', 'כל העמודים במבט אחד, וקפיצה לכל אחד מהם.']]);
   }
   // A new page right here: after the page on show, or first in the notebook when the cover is closed.
   function addHere() {
     const at = pos;
-    sheet(at === 0 ? 'עמוד חדש בהתחלה' : `עמוד חדש אחרי עמוד ${at}`, h('div', { class: 'next-grid in-sheet' }, ...KINDS.map((k) => h('button', { class: 'next-btn' + (k.main ? ' main' : ''), onclick: () => { closeSheet(); insertAt = at; createPage(k.id); } }, svg(k.d), h('b', {}, k.name), h('small', {}, k.sub)))));
+    sheet(at === 0 ? 'עמוד חדש בהתחלה' : tr('עמוד חדש אחרי עמוד {n}', { n: at }), h('div', { class: 'next-grid in-sheet' }, ...KINDS.map((k) => h('button', { class: 'next-btn' + (k.main ? ' main' : ''), onclick: () => { closeSheet(); insertAt = at; createPage(k.id); } }, svg(k.d), h('b', {}, k.name), h('small', {}, k.sub)))));
   }
   function moveSheet() {
-    const page = pages[pos - 1], to = async (index) => { closeSheet(); await store.placePage(page, index); pos = clamp(index, 0, n - 1) + 1; sessionStorage.setItem('smudge-pos', pos); document.removeEventListener('keydown', onKey); await home(); toast(`העמוד עכשיו במקום ${pos}`); };
+    const page = pages[pos - 1], to = async (index) => { closeSheet(); await store.placePage(page, index); pos = clamp(index, 0, n - 1) + 1; sessionStorage.setItem(posKey(), pos); document.removeEventListener('keydown', onKey); await home(); toast(tr('העמוד עכשיו במקום {n}', { n: pos })); };
     const again = async () => { document.removeEventListener('keydown', onKey); await home(); };
     sheet('העמוד הזה', h('div', { class: 'helpers' },
-      h('p', { class: 'muted' }, `${titleOf(page)} נמצא עכשיו במקום ${pos} מתוך ${n}.`),
+      h('p', { class: 'muted' }, tr('{t} נמצא עכשיו במקום {a} מתוך {n}.', { t: titleOf(page), a: pos, n })),
       h('button', { class: 'btn', disabled: pos === 1, onclick: () => to(0) }, 'לתחילת המחברת'),
       h('button', { class: 'btn', disabled: pos === 1, onclick: () => to(pos - 2) }, 'מקום אחד לכיוון ההתחלה'),
       h('button', { class: 'btn', disabled: pos === n, onclick: () => to(pos) }, 'מקום אחד לכיוון הסוף'),
       h('button', { class: 'btn', disabled: pos === n, onclick: () => to(n - 1) }, 'לסוף המחברת'),
-      h('button', { class: 'btn danger', onclick: async () => { closeSheet(); if (!(await confirmSheet('למחוק את העמוד?', `${titleOf(page)} וכל מה שיש בו יימחקו מהמחברת. אי אפשר לשחזר.`, 'למחוק'))) return; await store.delPage(page.id); pos = Math.max(0, pos - 1); sessionStorage.setItem('smudge-pos', pos); await again(); toast('העמוד נמחק'); } }, 'למחוק את העמוד')));
+      h('button', { class: 'btn danger', onclick: async () => { closeSheet(); if (!(await confirmSheet('למחוק את העמוד?', tr('{t} וכל מה שיש בו יימחקו מהמחברת. אי אפשר לשחזר.', { t: titleOf(page) }), 'למחוק'))) return; await store.delPage(page.id); pos = Math.max(0, pos - 1); sessionStorage.setItem(posKey(), pos); await again(); toast('העמוד נמחק'); } }, 'למחוק את העמוד')));
   }
   function go(d) { const np = clamp(pos + d, 0, n + 1); if (np === pos) return; pos = np; show(d); }
   function jump(i) { closeSheet(); const d = i - pos; if (!d) return; pos = i; show(d > 0 ? 1 : -1); }
@@ -316,31 +323,33 @@ async function home() {
         p.thumb ? h('img', { class: 'index-thumb', src: p.thumb, alt: '' }) : h('span', { class: 'index-thumb' }), h('small', {}, `${i + 1} · ${titleOf(p)}`)))));
   }
   // In a Hebrew notebook the spine is on the right: the page is pulled to the right to turn it forward, and it follows the finger.
+  // In a left-to-right language it is the other way round.
+  const fwd = isRtl() ? 1 : -1;
   let sx = null, sy = 0, dx = 0, dy = 0, t0 = 0;
   const lifted = () => (cur && slot.children.length === 1 ? cur : null);
   slot.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; dx = dy = 0; t0 = e.timeStamp; swiped = false; });
   slot.addEventListener('pointermove', (e) => {
     if (sx == null) return; dx = e.clientX - sx; dy = e.clientY - sy; const leaf = lifted();
     if (Math.abs(dx) > 10) swiped = true;
-    if (!leaf || pos === n + 1 || dx < 6 || Math.abs(dy) > Math.abs(dx) * 1.5) return;
-    leaf.style.transition = ''; leaf.style.transform = `rotateY(${Math.min(112, (dx / slot.clientWidth) * 150)}deg)`;
+    if (!leaf || pos === n + 1 || dx * fwd < 6 || Math.abs(dy) > Math.abs(dx) * 1.5) return;
+    leaf.style.transition = ''; leaf.style.transform = `rotateY(${fwd * Math.min(112, ((dx * fwd) / slot.clientWidth) * 150)}deg)`;
   });
   const drop = (e) => {
     if (sx == null) return; sx = null; const leaf = lifted();
     // the last place the finger was seen decides, so a turn still happens when the browser cuts the gesture short
     const far = Math.abs(dx) > Math.max(26, slot.clientWidth * 0.1), flick = Math.abs(dx) > 14 && e.timeStamp - t0 < 260;
-    const d = (far || flick) && Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : -1) : 0, np = clamp(pos + d, 0, n + 1);
+    const d = (far || flick) && Math.abs(dx) > Math.abs(dy) ? (dx * fwd > 0 ? 1 : -1) : 0, np = clamp(pos + d, 0, n + 1);
     if (d && np !== pos) { swiped = true; go(d); }
     else if (leaf && leaf.style.transform) { leaf.style.transition = 'transform .18s ease-out'; leaf.style.transform = ''; }
     setTimeout(() => { swiped = false; }, 350);
   };
   slot.addEventListener('pointerup', drop); slot.addEventListener('pointercancel', drop);
-  const onKey = (e) => { if (e.target.closest && e.target.closest('input,textarea')) return; if (e.key === 'ArrowLeft') go(1); if (e.key === 'ArrowRight') go(-1); };
+  const onKey = (e) => { if (e.target.closest && e.target.closest('input,textarea')) return; if (e.key === 'ArrowLeft') go(fwd); if (e.key === 'ArrowRight') go(-fwd); };
   document.addEventListener('keydown', onKey);
   current = { destroy: async () => document.removeEventListener('keydown', onKey) };
   app.replaceChildren(h('main', { class: 'desk' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
-      h('span', { class: 'head-actions' }, h('button', { class: 'bar-btn', onclick: () => eventsSheet(null, () => show(0)) }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4M7 15h10', 20), 'אירועים וחגים'),
+      h('span', { class: 'head-actions' }, h('a', { class: 'bar-btn', href: '#/shelf' }, svg('M5 4h4v16H5zM10 4h4v16h-4zM15.5 6.5l3.6-1 3 13.6-3.6 1z', 20), 'היומנים'), h('button', { class: 'bar-btn', onclick: () => eventsSheet(null, () => show(0)) }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4M7 15h10', 20), 'אירועים וחגים'),
         h('button', { class: 'icon-btn', 'aria-label': 'על האפליקציה', onclick: about }, svg('M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z')))),
     book,
     label, h('div', { class: 'book-nav' }, prev, mid, next), links));
@@ -350,6 +359,7 @@ function about() {
   sheet('Smudge', h('div', { class: 'ask' },
     h('p', {}, 'יומן שהוא גם סטודיו: דפי יומן ועמודי יצירה באותה מחברת.'),
     h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.'),
+    !document.querySelector('.shelf') ? h('button', { class: 'btn', onclick: async () => { await resetGuide(); closeSheet(); toast('בועיות העזרה יופיעו שוב'); route(); } }, 'להראות שוב את בועיות העזרה') : null,
     h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page')));
 }
 
@@ -392,7 +402,7 @@ async function pageView(id) {
   const waiting = async () => { const out = []; if (page.kind !== 'month') return out;
     for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) if (mo.y === page.data.y && mo.m === page.data.m) for (const it of mo.items) if (!(page.data.cells[it.d] || '').includes(it.t)) out.push(it);
     return out; };
-  const checkPull = async () => { const w = await waiting(); pull.hidden = !w.length; pull.textContent = w.length === 1 ? 'יש תאריך אחד בתכנון השנתי. למשוך לחודש' : `יש ${w.length} תאריכים בתכנון השנתי. למשוך לחודש`; };
+  const checkPull = async () => { const w = await waiting(); pull.hidden = !w.length; pull.textContent = w.length === 1 ? tr('יש תאריך אחד בתכנון השנתי. למשוך לחודש') : tr('יש {n} תאריכים בתכנון השנתי. למשוך לחודש', { n: w.length }); };
   pull.addEventListener('click', async () => { for (const it of await waiting()) page.data.cells[it.d] = page.data.cells[it.d] ? `${page.data.cells[it.d]} · ${it.t}` : it.t; await persist(); await draw(); checkPull(); toast('התאריכים נוספו לחודש'); });
   checkPull();
   const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -450,23 +460,101 @@ async function pageView(id) {
     h('header', { class: 'bar' },
       h('a', { class: 'bar-back', href: '#/' }, svg('M9 5l7 7-7 7', 18), 'המחברת'),
       barTitle,
-      h('div', { class: 'bar-actions' }, pageRange(page) ? h('button', { class: 'bar-btn', onclick: () => eventsSheet(pageRange(page), draw) }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4M7 15h10', 20), 'אירועים') : null, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { gone = true; clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
+      h('div', { class: 'bar-actions' }, pageRange(page) ? h('button', { class: 'bar-btn', onclick: () => eventsSheet(pageRange(page), draw) }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4M7 15h10', 20), 'אירועים') : null, LAYOUTS[page.kind] ? h('button', { class: 'bar-btn bb-layout', onclick: layoutSheet }, svg('M4 4h16v16H4zM4 10h16M12 10v10', 20), 'פריסה') : null, h('button', { class: 'bar-btn', onclick: async () => { if (await confirmSheet('למחוק את העמוד?', 'העמוד וכל מה שכתבת ויצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', 'למחוק')) { gone = true; clearTimeout(timer); await store.delPage(page.id); location.hash = '#/'; } } }, svg('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 20), 'מחיקה'))),
     pull, stage, fab, editBar));
   ro.observe(stage); fit();
   if (!page.thumb) persist();
   current = { destroy: async () => { ro.disconnect(); clearTimeout(timer); await persist(); } };
+  guide('page', [['.pl-addline, .pl-add, .pl-item', 'נגיעה בשורה או ב-+ פותחת מקום לכתוב.'], ['.bb-layout', 'כאן משנים את מבנה העמוד: פריסה מוכנה, או סידור משלך.'], ['.fab', 'רוצה לצייר או להדביק על העמוד הזה? מכאן.']]);
+}
+
+// ---------- the shelf: every journal on this device, and the way to open a new one ----------
+const journalOf = (page) => (isCover(page) ? (page.id === 'cover' ? 'main' : page.id.slice(6)) : page.j || 'main');
+async function enter(j) { // make a journal the open one: its pages, its language, its direction
+  store.use(j.id); setLang(j.lang);
+  if ((await store.meta('journal')) !== j.id) { await store.setMeta('journal', j.id); pos = null; }
+}
+async function shelf() {
+  const list = await store.journals(), last = await store.meta('journal'), was = list.find((j) => j.id === last) || list[0];
+  setLang(was ? was.lang : deviceLang());
+  const cards = await Promise.all(list.map(async (j) => {
+    const cv = await getCover(j.id), art = await store.page(store.coverId(j.id)), n = await store.countPages(j.id);
+    const lang = (LANGS.find((l) => l.id === j.lang) || LANGS[0]).name;
+    return h('div', { class: 'shelf-item' },
+      h('button', { class: 'shelf-book', style: { backgroundColor: cv.color }, 'aria-label': tr('היומן {n}. נגיעה פותחת אותו', { n: j.name }), onclick: async () => { await enter(j); goBook(); } },
+        art && art.thumb ? h('img', { class: 'cover-art', src: art.thumb, alt: '', draggable: 'false' }) : null,
+        cv.band ? h('span', { class: 'elastic' }) : null,
+        cv.label ? h('span', { class: 'cover-label' }, h('b', {}, 'Smudge'), cv.name ? h('i', {}, cv.name) : null, cv.line ? h('small', {}, cv.line) : null) : null),
+      h('div', { class: 'shelf-meta' },
+        h('span', {}, h('b', { dir: 'auto' }, j.name), h('small', {}, `${lang} · ${n === 0 ? tr('ריק') : n === 1 ? tr('עמוד אחד') : tr('{n} עמודים', { n })}`)),
+        h('button', { class: 'icon-btn', 'aria-label': tr('אפשרויות ליומן {n}', { n: j.name }), onclick: () => journalSheet(j, list) }, svg('M5 12h.01M12 12h.01M19 12h.01', 24, 'stroke-width="3"'))));
+  }));
+  app.replaceChildren(h('main', { class: 'desk shelf' },
+    h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
+      h('span', { class: 'head-actions' }, h('button', { class: 'icon-btn', 'aria-label': 'על האפליקציה', onclick: about }, svg('M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z')))),
+    h('h1', { class: 'shelf-title' }, 'היומנים שלי'),
+    list.length ? null : h('p', { class: 'shelf-empty' }, 'עוד אין כאן יומן. פותחים אחד, ומתחילים.'),
+    h('div', { class: 'shelf-grid' }, ...cards,
+      h('button', { class: 'shelf-new', onclick: () => newJournalSheet(list) }, svg('M12 5v14M5 12h14', 30), h('b', {}, 'יומן חדש')))));
+}
+// A new journal: its name, its language (which also sets the way it turns), the colour of its cover.
+function newJournalSheet(list, state) {
+  const now = new Date(), y = now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear(), back = state ? state.back : getLang();
+  const st = state || { lang: getLang(), color: COVERS[list.length % COVERS.length][0], help: true, name: null, back };
+  setLang(st.lang); // the sheet itself speaks the language being chosen
+  const name = h('input', { class: 'field', maxlength: 24, dir: 'auto', value: st.name ?? tr('יומן {y}', { y }), oninput: (e) => { st.name = e.target.value; } });
+  const swatches = h('div', { class: 'cover-swatches' });
+  const paint = () => swatches.replaceChildren(...COVERS.map(([c, nm]) => h('button', { type: 'button', class: 'cover-swatch' + (st.color === c ? ' on' : ''), style: { backgroundColor: c }, 'aria-label': nm, title: nm, 'aria-pressed': String(st.color === c), onclick: () => { st.color = c; paint(); } })));
+  paint();
+  const help = h('button', { type: 'button', class: 'switch-row', role: 'switch', 'aria-checked': String(st.help), onclick: () => { st.help = !st.help; help.setAttribute('aria-checked', String(st.help)); } }, h('span', {}, h('b', {}, 'בועיות עזרה'), h('small', {}, 'הסברים קצרים בצעדים הראשונים ביומן')), h('span', { class: 'switch' }));
+  const make = async (e) => {
+    e.preventDefault();
+    const j = { id: 'j' + uid(), name: name.value.trim() || tr('יומן {y}', { y }), lang: st.lang, created: Date.now() };
+    await store.saveJournals([...list, j]);
+    await store.setJmeta('cover', { color: st.color, name: j.name, line: String(y), label: true, band: true }, j.id);
+    await store.setJmeta('guide', st.help ? {} : { off: true }, j.id);
+    closeSheet(); await enter(j); pos = 0; sessionStorage.setItem(posKey(), 0); goBook();
+  };
+  sheet('יומן חדש', h('form', { class: 'helpers', onsubmit: make },
+    h('label', { class: 'field-row' }, 'שם היומן', name),
+    h('b', {}, 'השפה של היומן'),
+    h('div', { class: 'chips' }, ...LANGS.map((l) => h('button', { type: 'button', class: 'chip' + (st.lang === l.id ? ' on' : ''), lang: l.id, 'aria-pressed': String(st.lang === l.id), onclick: () => { if (st.lang !== l.id) newJournalSheet(list, { ...st, lang: l.id }); } }, l.name))),
+    h('small', { class: 'muted' }, 'השפה קובעת גם את כיוון הדפדוף: מימין לשמאל או משמאל לימין.'),
+    h('b', {}, 'צבע הכריכה'), swatches,
+    help,
+    h('button', { class: 'btn primary', type: 'submit' }, 'לפתוח את היומן'),
+    list.length ? h('p', { class: 'muted' }, 'היומן הקודם נשאר על המדף, עם כל מה שיש בו.') : null), { onClose: () => { setLang(back); } });
+}
+function journalSheet(j, list) {
+  sheet(j.name, h('div', { class: 'helpers' },
+    h('button', { class: 'btn', onclick: async () => { const v = await ask('שם חדש ליומן', { value: j.name, ok: 'שמירה' }); if (!v) return; j.name = v; await store.saveJournals(list); const cv = await store.jmeta('cover', j.id); if (cv) { cv.name = v; await store.setJmeta('cover', cv, j.id); } shelf(); } }, 'לשנות את השם'),
+    h('button', { class: 'btn danger', onclick: async () => {
+      closeSheet(); if (!(await confirmSheet('למחוק את היומן?', tr('{n} וכל העמודים שבו יימחקו מהמכשיר. אי אפשר לשחזר.', { n: j.name }), 'למחוק'))) return;
+      await store.delJournal(j.id); sessionStorage.removeItem('smudge-pos-' + j.id);
+      if (store.journal() === j.id) store.use('main');
+      shelf(); toast('היומן נמחק');
+    } }, 'למחוק את היומן')));
 }
 
 // ---------- routing ----------
+// With no address the app opens on the shelf. '#/' is the journal that was opened last.
+const goBook = () => { if (location.hash === '#/') route(); else location.hash = '#/'; };
 async function route() {
   if (current) { const c = current; current = null; try { await c.destroy(); } catch (err) { console.error(err); } }
   closeSheet();
+  endGuide();
   const m = location.hash.match(/^#\/(p|s)\/(.+)$/);
   try {
-    if (!m) return await home();
-    if (m[1] === 'p') return await pageView(m[2]);
+    const list = await store.journals();
+    if (!m) { // the app opens on the shelf; '#/' is the open journal
+      const open = await store.meta('journal'), j = list.find((x) => x.id === open);
+      if (location.hash !== '#/' || !j) return await shelf();
+      await enter(j); return await home();
+    }
     const page = await store.page(m[2]); if (!page) { location.hash = '#/'; return; }
-    current = await openStudio(app, page, { onExit: () => { if (page.id === 'cover') { pos = 0; sessionStorage.setItem('smudge-pos', 0); } location.hash = isArt(page) ? '#/' : '#/p/' + page.id; } });
+    const j = list.find((x) => x.id === journalOf(page)); if (j) await enter(j);
+    if (m[1] === 'p') return await pageView(m[2]);
+    current = await openStudio(app, page, { onExit: () => { if (isCover(page)) { pos = 0; sessionStorage.setItem(posKey(), 0); } location.hash = isArt(page) ? '#/' : '#/p/' + page.id; } });
   } catch (err) {
     console.error(err); toast('משהו השתבש בטעינת העמוד');
     app.replaceChildren(h('main', { class: 'home' }, h('p', {}, 'לא הצלחתי לפתוח את העמוד.'), h('a', { class: 'btn', href: '#/' }, 'חזרה למחברת')));

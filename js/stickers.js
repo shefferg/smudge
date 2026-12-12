@@ -1,6 +1,7 @@
 // Stickers: die-cut pieces with a white edge, drawn in code. Each one is made on a
 // 100 x 100 drawing (words are as wide as they need to be) and comes out at twice that.
 import { mk, STAMPS } from './assets.js';
+import { tr, getLang, isRtl } from './i18n.js';
 
 const K = 2;
 const stamp = (id, col, w) => (c) => {
@@ -52,12 +53,13 @@ function dieCut(src, r = 9) {
   c.drawImage(src, r + 2, r + 2); return out;
 }
 function shape(draw, bare) { const cv = mk(100 * K, 100 * K), c = cv.getContext('2d'); c.scale(K, K); draw(c); return bare ? cv : dieCut(cv); }
-function word([text, bg, kind, ink = '#1E1D1C'], bare) {
+function word([text0, bg, kind, ink = '#1E1D1C'], bare) {
+  const text = tr(text0); // the word, in the journal's language
   const font = '700 30px Karantina, Assistant, sans-serif', probe = mk(4, 4).getContext('2d'); probe.font = font;
   const tw = Math.ceil(probe.measureText(text).width), w = tw + (kind === 'flag' ? 46 : 36), hgt = 46, cv = mk(w * K, hgt * K), c = cv.getContext('2d');
   c.scale(K, K); c.fillStyle = bg; c.beginPath();
   if (kind === 'flag') { c.moveTo(0, 0); c.lineTo(w, 0); c.lineTo(w - 9, hgt / 2); c.lineTo(w, hgt); c.lineTo(0, hgt); c.lineTo(9, hgt / 2); c.closePath(); } else c.roundRect(0, 0, w, hgt, hgt / 2);
-  c.fill(); c.fillStyle = ink; c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = 'rtl'; c.fillText(text, w / 2, hgt / 2 + 2);
+  c.fill(); c.fillStyle = ink; c.font = font; c.textAlign = 'center'; c.textBaseline = 'middle'; c.direction = isRtl() ? 'rtl' : 'ltr'; c.fillText(text, w / 2, hgt / 2 + 2);
   return bare ? cv : dieCut(cv, 7);
 }
 // ---- many more: small helpers, then the drawings by family ----
@@ -185,7 +187,7 @@ export const STICKERS = [
 const cache = new Map();
 // The sticker itself, ready to be laid on the page. bare: without the white edge. Words wait for the fonts before they are kept.
 export function stickerCanvas(id, bare = false) {
-  const key = bare ? id + '|bare' : id;
+  const key = (bare ? id + '|bare' : id) + '|' + getLang();
   if (cache.has(key)) return cache.get(key);
   for (const cat of STICKERS) for (const [sid, , draw, w, lettered] of cat.items) if (sid === id) {
     const cv = w ? word(w, bare) : shape(draw, bare);
@@ -197,7 +199,7 @@ export function stickerCanvas(id, bare = false) {
 // The same sticker as a picture for a button. Made once.
 const urls = new Map();
 export function stickerUrl(id, bare = false) {
-  const key = bare ? id + '|bare' : id;
+  const key = (bare ? id + '|bare' : id) + '|' + getLang();
   if (urls.has(key)) return urls.get(key);
   const url = stickerCanvas(id, bare).toDataURL(); if (cache.has(key)) urls.set(key, url); return url;
 }

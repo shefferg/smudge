@@ -1,5 +1,6 @@
 // Holidays and events that run over several days. Holidays are worked out on the device
 // for any year: the Hebrew and Hijri dates come from the browser's own calendars.
+import { getLang } from './i18n.js';
 import { store } from './store.js';
 
 export const HOLIDAY_SETS = [['il', 'ישראל והלוח העברי', ''], ['us', 'ארצות הברית', ''], ['christian', 'חגים נוצריים', ''], ['muslim', 'חגים מוסלמיים', 'לפי לוח אום אל־קורא. ייתכן הפרש של יום מהמועד בפועל']];
@@ -47,8 +48,8 @@ function yearMap(y) {
   years.set(y, map); return map;
 }
 let sets;
-export async function holidaySets() { if (!sets) sets = (await store.meta('holidays')) || ['il']; return sets; }
-export async function setHolidaySets(list) { sets = list; await store.setMeta('holidays', list); }
+export async function holidaySets() { const j = store.journal(); if (!sets || sets.j !== j) { sets = (await store.jmeta('holidays')) || (getLang() === 'he' ? ['il'] : ['us']); sets.j = j; } return sets; }
+export async function setHolidaySets(list) { sets = [...list]; sets.j = store.journal(); await store.setJmeta('holidays', [...list]); }
 // The holidays of one day, for the sets that are switched on.
 export function holidaysOn(y, m, d, on) { const names = []; for (const [set, name] of yearMap(y).get(`${m}-${d}`) || []) if (on.includes(set) && !names.includes(name)) names.push(name); return names; }
 

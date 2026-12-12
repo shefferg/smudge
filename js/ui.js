@@ -1,4 +1,7 @@
 // Tiny DOM helpers and the shared bottom sheet.
+import { tr } from './i18n.js';
+const SPOKEN = new Set(['aria-label', 'title', 'placeholder', 'alt']);
+// Every text that goes on screen passes here, so this is where it is put into the journal's language.
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -7,11 +10,11 @@ export function h(tag, attrs = {}, ...kids) {
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
     else if (k.startsWith('on')) el.addEventListener(k.slice(2).toLowerCase(), v);
     else if (k === 'html') el.innerHTML = v;
-    else el.setAttribute(k, v === true ? '' : v);
+    else el.setAttribute(k, v === true ? '' : SPOKEN.has(k) ? tr(v) : v);
   }
   for (const kid of kids.flat(Infinity)) {
     if (kid == null || kid === false) continue;
-    el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    el.append(kid.nodeType ? kid : document.createTextNode(typeof kid === 'string' ? tr(kid) : String(kid)));
   }
   return el;
 }
@@ -60,6 +63,6 @@ let toastTimer;
 export function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) { t = h('div', { id: 'toast', role: 'status' }); document.body.append(t); }
-  t.textContent = msg; t.classList.add('show');
+  t.textContent = tr(msg); t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }

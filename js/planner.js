@@ -1,14 +1,17 @@
 // Journal pages: day, week, month, half-year plan and list. Day, week and month each come in a few layouts. They are plain HTML laid over
 // the page art, so the text stays searchable and editable.
 import { h, sheet, closeSheet, ask, svg, toast } from './ui.js';
+import { tr, dayMonth, isRtl } from './i18n.js';
 import { store } from './store.js';
 import { PALETTES, INK, getPapers, PAPER_FAMILIES } from './assets.js';
 import { panPicture } from './toolart.js';
 import { holidaySets, setHolidaySets, holidaysOn, HOLIDAY_SETS, getEvents, saveEvents, eventsOn, isoOf, EVENT_COLORS } from './calendar.js';
 
-export const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-export const DAY_LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
-export const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+// Read through these lists and the names come out in the journal's language.
+const spoken = (list) => new Proxy(list, { get: (t, k) => (typeof k === 'string' && /^\d+$/.test(k) ? tr(t[k]) : Reflect.get(t, k)) });
+export const DAYS = spoken(['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת']);
+export const DAY_LETTERS = spoken(['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש']);
+export const MONTHS = spoken(['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר']);
 const DEFAULT_KEY = [
   { id: 't', g: '•', name: 'משימה', task: true },
   { id: 'e', g: '○', name: 'אירוע' },
@@ -16,8 +19,8 @@ const DEFAULT_KEY = [
   { id: 'h', g: '♡', name: 'רגע טוב' },
 ];
 let keyCache;
-export async function getKey() { if (!keyCache) keyCache = (await store.meta('key')) || DEFAULT_KEY; return keyCache; }
-async function addSignifier(g, name) { const key = await getKey(); key.push({ id: 'c' + Date.now().toString(36), g, name }); await store.setMeta('key', key); return key; }
+export async function getKey() { const j = store.journal(); if (!keyCache || keyCache.j !== j) { keyCache = (await store.jmeta('key')) || DEFAULT_KEY.map((k) => ({ ...k })); keyCache.j = j; } return keyCache; }
+async function addSignifier(g, name) { const key = await getKey(); key.push({ id: 'c' + Date.now().toString(36), g, name }); await store.setJmeta('key', [...key]); return key; }
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const fromIso = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -29,36 +32,36 @@ export function newPlanner(kind, today = new Date(), opts = {}) {
   if (kind === 'day') return { date: iso(today), items: [] };
   if (kind === 'week') {
     const start = addDays(today, -today.getDay()); // the week starts on Sunday
-    return { start: iso(start), days: Array.from({ length: 6 }, () => []), habits: [{ name: 'מים', on: [0, 0, 0, 0, 0, 0, 0] }, { name: 'יצירה', on: [0, 0, 0, 0, 0, 0, 0] }], carry: false };
+    return { start: iso(start), days: Array.from({ length: 6 }, () => []), habits: [{ name: tr('מים'), on: [0, 0, 0, 0, 0, 0, 0] }, { name: tr('יצירה'), on: [0, 0, 0, 0, 0, 0, 0] }], carry: false };
   }
   if (kind === 'month') return { y: opts.y ?? today.getFullYear(), m: opts.m ?? today.getMonth(), cells: {} };
   if (kind === 'year') { // six months on a page, from the month that was picked
     const y = opts.y ?? today.getFullYear(), m = opts.m ?? today.getMonth();
     return { months: Array.from({ length: 6 }, (_, i) => { const d = new Date(y, m + i, 1); return { y: d.getFullYear(), m: d.getMonth(), items: [] }; }) };
   }
-  if (kind === 'ytrack') return { y: opts.y ?? today.getFullYear(), title: opts.title || 'מעקב שנתי', legend: opts.legend || [{ name: 'כן', c: '#2B9690' }], pen: 0, cells: {} };
-  if (kind === 'habits') return { y: opts.y ?? today.getFullYear(), m: opts.m ?? today.getMonth(), habits: ['מים', 'תנועה', 'יצירה'].map((name) => ({ name, on: {} })) };
-  return { title: opts.title || 'רשימה חדשה', def: opts.def || 'p', items: [] }; // a list starts with plain lines
+  if (kind === 'ytrack') return { y: opts.y ?? today.getFullYear(), title: opts.title || tr('מעקב שנתי'), legend: opts.legend || [{ name: tr('כן'), c: '#2B9690' }], pen: 0, cells: {} };
+  if (kind === 'habits') return { y: opts.y ?? today.getFullYear(), m: opts.m ?? today.getMonth(), habits: ['מים', 'תנועה', 'יצירה'].map((name) => ({ name: tr(name), on: {} })) };
+  return { title: opts.title || tr('רשימה חדשה'), def: opts.def || 'p', items: [] }; // a list starts with plain lines
 }
 // The words on the page's title strip: the page's own title if it was given one, otherwise what the kind of page calls for.
 export function tapeTitle(page) {
   const d = page.data;
   if (page.kind === 'list') return d.title;
   if (d.title) return d.title;
-  if (page.kind === 'day') return `יום ${DAYS[fromIso(d.date).getDay()]}`;
+  if (page.kind === 'day') return tr('יום {d}', { d: DAYS[fromIso(d.date).getDay()] });
   if (page.kind === 'week') return MONTHS[addDays(fromIso(d.start), 3).getMonth()];
   if (page.kind === 'month') return MONTHS[d.m];
-  if (page.kind === 'habits') return 'מעקב הרגלים';
-  return 'תכנון שנתי';
+  if (page.kind === 'habits') return tr('מעקב הרגלים');
+  return tr('תכנון שנתי');
 }
 export function plannerTitle(page) {
   const d = page.data, own = page.kind !== 'list' && d.title ? d.title + ' · ' : '';
-  if (page.kind === 'day') { const x = fromIso(d.date); return `${own || `יום ${DAYS[x.getDay()]} · `}${x.getDate()}.${x.getMonth() + 1}`; }
-  if (page.kind === 'week') { const a = fromIso(d.start), b = addDays(a, 6); return `${own || 'שבוע '}${ltr(`${a.getDate()}.${a.getMonth() + 1}–${b.getDate()}.${b.getMonth() + 1}`)}`; }
+  if (page.kind === 'day') { const x = fromIso(d.date); return `${own || tr('יום {d}', { d: DAYS[x.getDay()] }) + ' · '}${dayMonth(x.getDate(), x.getMonth() + 1)}`; }
+  if (page.kind === 'week') { const a = fromIso(d.start), b = addDays(a, 6); return `${own || tr('שבוע ')}${ltr(`${dayMonth(a.getDate(), a.getMonth() + 1)}–${dayMonth(b.getDate(), b.getMonth() + 1)}`)}`; }
   if (page.kind === 'month') return `${own}${MONTHS[d.m]} ${d.y}`;
-  if (page.kind === 'habits') return `${own || 'מעקב הרגלים · '}${MONTHS[d.m]} ${d.y}`;
+  if (page.kind === 'habits') return `${own || tr('מעקב הרגלים · ')}${MONTHS[d.m]} ${d.y}`;
   if (page.kind === 'ytrack') return `${d.title} · ${d.y}`;
-  if (page.kind === 'year') { const a = d.months[0], b = d.months[d.months.length - 1]; return `${own || 'תכנון שנתי · '}${MONTHS[a.m]}–${MONTHS[b.m]} ${b.y}`; }
+  if (page.kind === 'year') { const a = d.months[0], b = d.months[d.months.length - 1]; return `${own || tr('תכנון שנתי · ')}${MONTHS[a.m]}–${MONTHS[b.m]} ${b.y}`; }
   return d.title;
 }
 
@@ -119,14 +122,14 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     let kind = kind0 || (d.def === 'p' || key.some((k) => k.id === d.def) ? d.def : key[0].id);
     const area = h('textarea', { class: 'field tall', rows: 8, placeholder: 'מדביקים או כותבים כאן.\nכל שורה תהיה שורה ברשימה.', 'aria-label': 'הרשימה, שורה אחרי שורה' }); area.value = text;
     const go = h('button', { class: 'btn primary', type: 'submit' }), chips = h('div', { class: 'chips' });
-    const count = () => { const n = linesOf(area.value).length; go.textContent = n > 1 ? `להוסיף ${n} שורות` : n ? 'להוסיף שורה אחת' : 'להוסיף'; go.disabled = !n; };
+    const count = () => { const n = linesOf(area.value).length; go.textContent = n > 1 ? tr('להוסיף {n} שורות', { n }) : tr(n ? 'להוסיף שורה אחת' : 'להוסיף'); go.disabled = !n; };
     const paint = () => chips.replaceChildren(...[PLAIN, ...key].map((k) => h('button', { type: 'button', class: 'chip' + (k.id === kind ? ' on' : ''), 'aria-pressed': String(k.id === kind), onclick: () => { kind = k.id; paint(); } }, k.g ? h('b', {}, k.g) : null, k.g ? ' ' : '', k.name)));
     area.addEventListener('input', count); paint(); count();
     const fromBoard = async () => {
       try { const t = await navigator.clipboard.readText(); if (!t.trim()) { toast('הלוח ריק'); return; } area.value = (area.value.trim() ? area.value.replace(/\s+$/, '') + '\n' : '') + t; count(); }
       catch (err) { toast('לחיצה ארוכה בתוך התיבה, ואז "הדבקה"'); area.focus(); }
     };
-    sheet('רשימה שלמה', h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); const rows = linesOf(area.value); if (!rows.length) return; closeSheet(); for (const t of rows) list.push({ k: kind, t, s: 0 }); changed(); toast(rows.length > 1 ? `נוספו ${rows.length} שורות` : 'נוספה שורה אחת'); } },
+    sheet('רשימה שלמה', h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); const rows = linesOf(area.value); if (!rows.length) return; closeSheet(); for (const t of rows) list.push({ k: kind, t, s: 0 }); changed(); toast(rows.length > 1 ? tr('נוספו {n} שורות', { n: rows.length }) : 'נוספה שורה אחת'); } },
       area,
       navigator.clipboard && navigator.clipboard.readText ? h('button', { class: 'btn', type: 'button', onclick: fromBoard }, 'להדביק מה שהעתקתי') : null,
       h('small', { class: 'muted' }, 'סימן לפני כל שורה, אם רוצים:'), chips, go));
@@ -146,13 +149,13 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     const paint = () => grid.replaceChildren(...DAY_LETTERS.map((l) => h('span', {}, l)), ...Array.from({ length: first }, () => h('span', {})),
       ...Array.from({ length: n }, (_, i) => h('button', { type: 'button', class: i + 1 === day ? 'on' : '', 'aria-pressed': String(i + 1 === day), onclick: () => { day = i + 1; paint(); input.focus(); } }, String(i + 1))));
     paint();
-    sheet(`${MONTHS[mo.m]} ${mo.y}`, h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (!day || !t) { input.placeholder = day ? 'ומה קורה בו?' : 'קודם בוחרים יום למעלה'; return; } closeSheet(); mo.items.push({ d: day, t }); mo.items.sort((a, b) => a.d - b.d); changed(); } },
+    sheet(`${MONTHS[mo.m]} ${mo.y}`, h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (!day || !t) { input.placeholder = tr(day ? 'ומה קורה בו?' : 'קודם בוחרים יום למעלה'); return; } closeSheet(); mo.items.push({ d: day, t }); mo.items.sort((a, b) => a.d - b.d); changed(); } },
       h('p', { class: 'muted' }, 'בוחרים יום וכותבים מה קורה בו.'), grid, input, h('button', { class: 'btn primary', type: 'submit' }, 'הוספה')));
   }
   const monthBox = (mo) => {
     const first = new Date(mo.y, mo.m, 1).getDay(), n = new Date(mo.y, mo.m + 1, 0).getDate(), now = new Date(), mark = d.mark && (d.mark.c || d.mark.w) ? { c: d.mark.c || '', w: d.mark.w || '' } : null;
     // the small calendar marks holidays (and only them); dates and events are written out beside it
-    const mini = h(readonly ? 'div' : 'button', { class: 'pl-mini', 'aria-label': readonly ? null : `הוספת תאריך ב${MONTHS[mo.m]}`, onclick: readonly ? null : () => addDate(mo) },
+    const mini = h(readonly ? 'div' : 'button', { class: 'pl-mini', 'aria-label': readonly ? null : tr('הוספת תאריך ב{m}', { m: MONTHS[mo.m] }), onclick: readonly ? null : () => addDate(mo) },
       ...DAY_LETTERS.map((l) => h('b', {}, l)), ...Array.from({ length: first }, () => h('i', {})),
       ...Array.from({ length: n }, (_, i) => { const hol = holidaysOn(mo.y, mo.m, i + 1, hsets)[0];
         const busy = mark && (mo.items.some((it) => it.d === i + 1) || eventsOn(isoOf(mo.y, mo.m, i + 1), evs).some((e) => !e.rep));
@@ -160,10 +163,10 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     const rows = [], mIso = [isoOf(mo.y, mo.m, 1), isoOf(mo.y, mo.m, n)], dm = (x) => { const [, mm, dd] = x.split('-').map(Number); return `${dd}.${mm}`; }, dayOf = (x) => Number(x.split('-')[2]);
     for (const e of evs) if (!e.rep && e.from <= mIso[1] && e.to >= mIso[0]) { const inside = e.from >= mIso[0] && e.to <= mIso[1];
       rows.push({ d: e.from >= mIso[0] ? dayOf(e.from) : 1, label: !inside ? `${dm(e.from)}–${dm(e.to)}` : e.from === e.to ? String(dayOf(e.from)) : `${dayOf(e.from)}–${dayOf(e.to)}`, t: e.t, open: () => eventsSheet(pageRange(page), redraw) }); }
-    for (const it of mo.items) rows.push({ d: it.d, label: String(it.d), t: it.t, open: async () => { const v = await ask(`${it.d} ב${MONTHS[mo.m]}`, { value: it.t, ok: 'שמירה' }); if (v === null) return; if (!v) mo.items.splice(mo.items.indexOf(it), 1); else it.t = v; changed(); } });
+    for (const it of mo.items) rows.push({ d: it.d, label: String(it.d), t: it.t, open: async () => { const v = await ask(tr('{d} ב{m}', { d: it.d, m: MONTHS[mo.m] }), { value: it.t, ok: 'שמירה' }); if (v === null) return; if (!v) mo.items.splice(mo.items.indexOf(it), 1); else it.t = v; changed(); } });
     rows.sort((a, z) => a.d - z.d);
     return h('div', { class: 'pl-ybox' },
-      h('div', { class: 'pl-boxhead' }, h('span', { class: 'pl-yname' }, MONTHS[mo.m]), h('span', { class: 'pl-day' }, String(mo.y)), readonly ? null : h('button', { class: 'pl-add', 'aria-label': `הוספת תאריך ב${MONTHS[mo.m]}`, onclick: () => addDate(mo) }, '+')),
+      h('div', { class: 'pl-boxhead' }, h('span', { class: 'pl-yname' }, MONTHS[mo.m]), h('span', { class: 'pl-day' }, String(mo.y)), readonly ? null : h('button', { class: 'pl-add', 'aria-label': tr('הוספת תאריך ב{m}', { m: MONTHS[mo.m] }), onclick: () => addDate(mo) }, '+')),
       h('div', { class: 'pl-ybody' }, mini, h('div', { class: 'pl-yitems' }, ...rows.map((r) => h('div', { class: 'pl-item pl-date' + (r.hol ? ' hol' : '') }, h('span', { class: 'pl-dnum', style: mark ? { color: mark.c, fontSize: mark.w === '800' ? '1.6em' : mark.w === '700' ? '1.45em' : '' } : {} }, ltr(r.label)),
         r.open && !readonly ? h('button', { class: 'pl-text', onclick: r.open }, r.t) : h('span', { class: 'pl-text' }, r.t))))));
   };
@@ -173,7 +176,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     const e = o.src, x = fromIso(o.occ), keep = async () => { await saveEvents(); closeSheet(); await onchange(); redraw(); };
     const time = h('input', { class: 'field', type: 'time', 'aria-label': 'שעה' }), name = h('input', { class: 'field', maxlength: 40 }); time.value = o.time || ''; name.value = o.t;
     sheet(o.t, h('div', { class: 'helpers' },
-      h('p', { class: 'muted' }, `יום ${DAYS[x.getDay()]}, ${x.getDate()} ב${MONTHS[x.getMonth()]}.${o.changed ? ' הפעם הזאת שונה משאר הסדרה.' : ''}`),
+      h('p', { class: 'muted' }, tr('יום {w}, {d} ב{m}.', { w: DAYS[x.getDay()], d: x.getDate(), m: MONTHS[x.getMonth()] }) + (o.changed ? tr(' הפעם הזאת שונה משאר הסדרה.') : '')),
       h('b', {}, 'רק הפעם הזאת'),
       h('div', { class: 'ev-dates' }, h('label', {}, 'שעה', time), h('label', {}, 'שם', name)),
       h('button', { class: 'btn primary', onclick: () => { const dif = {}, t = name.value.trim(); if (time.value !== (e.rep.time || '')) dif.time = time.value; if (t && t !== e.t) dif.t = t; e.ex = e.ex || {}; if (Object.keys(dif).length) e.ex[o.occ] = dif; else delete e.ex[o.occ]; keep(); } }, 'לשמור רק לפעם הזאת'),
@@ -195,7 +198,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     const sec = (label, ...extra) => h('div', { class: 'drawer-sec' }, h('b', {}, label), ...extra);
     const slider = (label, min, max, step, value, on) => h('label', { class: 'slider' }, label, h('input', { type: 'range', class: 'even', min, max, step, value, 'aria-label': label, oninput: (e) => on(Number(e.target.value)) }));
     const tin = (current, pick, lead) => { const cols = [...PALETTES[palette].colors, INK, '#FFFDF9'];
-      return h('div', { class: 'tin-row' }, h('div', { class: 'tin' }, lead || null, ...cols.map((c) => h('button', { class: 'pan' + (current === c ? ' on' : ''), 'aria-label': 'צבע ' + c, 'aria-pressed': String(current === c), style: { backgroundImage: `url(${panPicture(c)})` }, onclick: () => pick(c) }))),
+      return h('div', { class: 'tin-row' }, h('div', { class: 'tin' }, lead || null, ...cols.map((c) => h('button', { class: 'pan' + (current === c ? ' on' : ''), 'aria-label': tr('צבע {c}', { c }), 'aria-pressed': String(current === c), style: { backgroundImage: `url(${panPicture(c)})` }, onclick: () => pick(c) }))),
         h('button', { class: 'palette-btn', onclick: () => { palette = (palette + 1) % PALETTES.length; store.setMeta('palette', palette); paint(); } }, svg('M7 7h11l-3-3M17 17H6l3 3', 16), 'פלטה אחרת')); };
     function paint() {
       const st = titleStyle(d), solid = MATERIAL_SHAPES.includes(st.shape), all = getPapers();
@@ -212,7 +215,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
         sec('צבע הכתב'), tin(st.ink, (c) => set({ ink: c }), h('button', { class: 'pan auto' + (st.ink ? '' : ' on'), 'aria-pressed': String(!st.ink), onclick: () => set({ ink: null }) }, 'לבד')),
         sec('גודל'), slider('', 70, 150, 5, Math.round(st.size * 100), (v) => { d.ts = { ...titleStyle(d), size: v / 100 }; live(); }),
         sec('הטיה'), slider('', -8, 8, 0.5, st.tilt, (v) => { d.ts = { ...titleStyle(d), tilt: v }; live(); }),
-        sec('מיקום'), h('div', { class: 'chips' }, ...[['start', 'בצד ימין'], ['center', 'באמצע'], ['end', 'בצד שמאל']].map(([a, name]) => h('button', { class: 'chip' + (st.a === a ? ' on' : ''), 'aria-pressed': String(st.a === a), onclick: () => set({ a }) }, name))),
+        sec('מיקום'), h('div', { class: 'chips' }, ...[['start', isRtl() ? 'בצד ימין' : 'בצד שמאל'], ['center', 'באמצע'], ['end', isRtl() ? 'בצד שמאל' : 'בצד ימין']].map(([a, name]) => h('button', { class: 'chip' + (st.a === a ? ' on' : ''), 'aria-pressed': String(st.a === a), onclick: () => set({ a }) }, name))),
         h('label', { class: 'field-row' }, 'הכיתוב', input),
         h('p', { class: 'muted' }, 'אותם חומרים כמו בעמוד היצירה. עמודים חדשים ייפתחו עם העיצוב שנבחר כאן.'));
     }
@@ -223,7 +226,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
 
   // ---- the parts a page can be built from. Each sits in a block on the dot grid. ----
   const today = new Date(), todayIso = iso(today);
-  const cellEdit = async (day) => { if (readonly) return; const v = await ask(`${day} ב${MONTHS[d.m]}`, { value: d.cells[day] || '', placeholder: 'מה קורה ביום הזה?', ok: 'שמירה' }); if (v === null) return; if (v) d.cells[day] = v; else delete d.cells[day]; changed(); };
+  const cellEdit = async (day) => { if (readonly) return; const v = await ask(tr('{d} ב{m}', { d: day, m: MONTHS[d.m] }), { value: d.cells[day] || '', placeholder: 'מה קורה ביום הזה?', ok: 'שמירה' }); if (v === null) return; if (v) d.cells[day] = v; else delete d.cells[day]; changed(); };
   const listOf = (b) => { if (b.list && b.list.startsWith('x:')) { d.extra = d.extra || {}; return (d.extra[b.list] = d.extra[b.list] || []); } const k = b.list || 'items'; return (d[k] = d[k] || []); };
   const dateNum = () => (page.kind === 'day' ? fromIso(d.date).getDate() : null);
   const parts = {
@@ -232,11 +235,11 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       const tape = tapeEl(text, titleStyle(d), readonly ? 'span' : 'button'); if (!readonly) tape.addEventListener('click', titleSheet);
       const pen = readonly ? null : h('button', { class: 'pl-pen', 'aria-label': 'עיצוב הכותרת', title: 'עיצוב הכותרת', onclick: titleSheet }, svg('M4 20l4-1L19 8l-3-3L5 16l-1 4z', 14));
       let sub = null, tags = [];
-      if (page.kind === 'day') { const x = fromIso(d.date); sub = `${d.title ? `יום ${DAYS[x.getDay()]}, ` : ''}${x.getDate()} ב${MONTHS[x.getMonth()]}`; tags = tagsOf(x); }
-      else if (page.kind === 'week') { const a = fromIso(d.start); sub = ltr(`${a.getDate()}.${a.getMonth() + 1} – ${addDays(a, 6).getDate()}.${addDays(a, 6).getMonth() + 1}`); }
+      if (page.kind === 'day') { const x = fromIso(d.date); sub = (d.title ? tr('יום {w}, ', { w: DAYS[x.getDay()] }) : '') + tr('{d} ב{m}', { d: x.getDate(), m: MONTHS[x.getMonth()] }); tags = tagsOf(x); }
+      else if (page.kind === 'week') { const a = fromIso(d.start); sub = ltr(`${dayMonth(a.getDate(), a.getMonth() + 1)} – ${dayMonth(addDays(a, 6).getDate(), addDays(a, 6).getMonth() + 1)}`); }
       else if (page.kind === 'ytrack') sub = String(d.y);
       else if (page.kind === 'month' || page.kind === 'habits') sub = d.title || page.kind === 'habits' ? `${MONTHS[d.m]} ${d.y}` : String(d.y);
-      else if (page.kind === 'year') { const a = d.months[0], z = d.months[d.months.length - 1]; sub = `${MONTHS[a.m]} ${a.y} עד ${MONTHS[z.m]} ${z.y}`; }
+      else if (page.kind === 'year') { const a = d.months[0], z = d.months[d.months.length - 1]; sub = tr('{a} עד {b}', { a: `${MONTHS[a.m]} ${a.y}`, b: `${MONTHS[z.m]} ${z.y}` }); }
       return dress(h('div', { class: 'pl-banner' }, tape, pen, sub ? h('span', { class: 'pl-sub' }, sub) : null, tags.length ? h('span', { class: 'pl-tags' }, ...tags) : null), titleStyle(d));
     },
     ygrid() { // one thing followed through a whole year: a column a month, a square a day, coloured from the legend
@@ -248,14 +251,14 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
         for (let m = 0; m < 12; m++) {
           if (day > new Date(d.y, m + 1, 0).getDate()) { cells.push(h('span', { class: 'yg-c none' })); continue; }
           const k = `${m}-${day}`, v = d.cells[k], lg = v != null ? d.legend[v] : null;
-          const el = h(readonly ? 'span' : 'button', { class: 'yg-c' + (lg ? ' on' : '') + (isYear && today.getMonth() === m && today.getDate() === day ? ' now' : ''), 'aria-label': readonly ? null : `${day} ב${MONTHS[m]}${lg ? ': ' + lg.name : ''}`,
+          const el = h(readonly ? 'span' : 'button', { class: 'yg-c' + (lg ? ' on' : '') + (isYear && today.getMonth() === m && today.getDate() === day ? ' now' : ''), 'aria-label': readonly ? null : tr(lg ? '{d} ב{m}: {n}' : '{d} ב{m}', { d: day, m: MONTHS[m], n: lg && tr(lg.name) }),
             onclick: readonly ? null : () => { if (d.cells[k] === pen) delete d.cells[k]; else d.cells[k] = pen; changed(); } });
           if (lg) el.style.setProperty('--c', lg.c); cells.push(el);
         }
       }
       const legend = h('div', { class: 'yg-legend' }, readonly ? null : h('small', {}, 'בוחרים צבע, ואז נוגעים בריבועים'),
         ...d.legend.map((lg, i) => { const row = h('div', { class: 'yg-key' + (i === pen && !readonly ? ' on' : '') },
-          h(readonly ? 'span' : 'button', { class: 'yg-dot', 'aria-label': readonly ? null : `לצבוע ב: ${lg.name}`, 'aria-pressed': readonly ? null : String(i === pen), onclick: readonly ? null : () => { d.pen = i; changed(); } }),
+          h(readonly ? 'span' : 'button', { class: 'yg-dot', 'aria-label': readonly ? null : tr('לצבוע ב: {n}', { n: tr(lg.name) }), 'aria-pressed': readonly ? null : String(i === pen), onclick: readonly ? null : () => { d.pen = i; changed(); } }),
           h(readonly ? 'span' : 'button', { class: 'yg-name', onclick: readonly ? null : async () => { const v = await ask('מה הצבע הזה מסמן?', { value: lg.name, placeholder: 'ריק מוחק את הצבע', ok: 'שמירה' }); if (v === null) return;
             if (v) lg.name = v; else if (d.legend.length > 1) { d.legend.splice(i, 1); for (const k of Object.keys(d.cells)) { if (d.cells[k] === i) delete d.cells[k]; else if (d.cells[k] > i) d.cells[k]--; } d.pen = 0; } changed(); } }, lg.name));
           row.style.setProperty('--c', lg.c); return row; }),
@@ -270,7 +273,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
         lead, ...d.habits.map((hb) => h('button', { class: 'pl-ht-name', onclick: () => rename(hb) }, h('span', {}, hb.name))),
         ...Array.from({ length: to - from + 1 }, (_, i) => from + i).flatMap((day) => { const wd = (first + day - 1) % 7; return [
           h('span', { class: 'pl-ht-day' + (wd === 6 ? ' sat' : '') + (isNow && today.getDate() === day ? ' today' : '') }, h('b', {}, String(day)), h('i', {}, DAY_LETTERS[wd])),
-          ...d.habits.map((hb, k) => vars(h('button', { class: 'pl-ht-cell' + (hb.on[day] ? ' on' : '') + (wd === 6 ? ' sat' : ''), 'aria-label': `${hb.name}, ${day} ב${MONTHS[d.m]}`, 'aria-pressed': String(!!hb.on[day]), onclick: () => { if (readonly) return; if (hb.on[day]) delete hb.on[day]; else hb.on[day] = 1; changed(); } }), { '--c': EVENT_COLORS[k % EVENT_COLORS.length] }))]; })), { '--n': Math.max(1, d.habits.length) });
+          ...d.habits.map((hb, k) => vars(h('button', { class: 'pl-ht-cell' + (hb.on[day] ? ' on' : '') + (wd === 6 ? ' sat' : ''), 'aria-label': tr('{h}, {d} ב{m}', { h: tr(hb.name), d: day, m: MONTHS[d.m] }), 'aria-pressed': String(!!hb.on[day]), onclick: () => { if (readonly) return; if (hb.on[day]) delete hb.on[day]; else hb.on[day] = 1; changed(); } }), { '--c': EVENT_COLORS[k % EVENT_COLORS.length] }))]; })), { '--n': Math.max(1, d.habits.length) });
       const add = readonly || d.habits.length >= 7 ? h('span', {}) : h('button', { class: 'pl-ht-add', onclick: async () => { const v = await ask('הרגל חדש', { placeholder: 'למשל: קריאה', ok: 'הוספה' }); if (v) { d.habits.push({ name: v, on: {} }); changed(); } } }, '+ הרגל');
       return h('div', { class: 'pl-htrack' }, half(1, 16, add), half(17, n, h('span', {})));
     },
@@ -288,7 +291,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
         ...DAY_LETTERS.map((l) => h('span', { class: 'pl-hl' }, l)),
         ...d.habits.flatMap((hb) => [
           h('button', { class: 'pl-hname', onclick: async () => { if (readonly) return; const v = await ask('שם ההרגל', { value: hb.name, ok: 'שמירה' }); if (v === null) return; if (!v) d.habits.splice(d.habits.indexOf(hb), 1); else hb.name = v; changed(); } }, hb.name),
-          ...hb.on.map((on, i) => h('button', { class: 'pl-hcell' + (on ? ' on' : ''), 'aria-label': `${hb.name}, יום ${DAYS[i]}`, 'aria-pressed': String(!!on), onclick: () => { if (readonly) return; hb.on[i] = on ? 0 : 1; changed(); } })),
+          ...hb.on.map((on, i) => h('button', { class: 'pl-hcell' + (on ? ' on' : ''), 'aria-label': tr('{h}, יום {d}', { h: tr(hb.name), d: DAYS[i] }), 'aria-pressed': String(!!on), onclick: () => { if (readonly) return; hb.on[i] = on ? 0 : 1; changed(); } })),
         ]));
     },
     hours() {
@@ -422,7 +425,7 @@ export function avoidGlued(root, frame, mask) {
   const items = root.querySelectorAll('.pl-item');
   for (const el of items) { el.style.marginLeft = ''; el.style.marginRight = ''; el.style.marginTop = ''; }
   if (!mask || !items.length) return;
-  const f = frame.getBoundingClientRect(), k = mask.w / f.width;
+  const f = frame.getBoundingClientRect(), k = mask.w / f.width, rtl = isRtl();
   for (const el of items) {
     const box = el.parentElement.getBoundingClientRect(), x0 = Math.max(0, Math.floor((box.left - f.left) * k)), x1 = Math.min(mask.w, Math.ceil((box.right - f.left) * k));
     let down = 0;
@@ -432,7 +435,7 @@ export function avoidGlued(root, frame, mask) {
       for (let x = x0; x <= x1; x++) {
         let taken = x === x1; if (!taken) for (let y = y0; y < y1; y++) if (mask.a[y * mask.w + x]) { taken = true; hit = true; break; }
         if (!taken && start < 0) start = x;
-        if (taken && start >= 0) { if (x - start >= best[1] - best[0]) best = [start, x]; start = -1; } // on a tie, the later run: the side nearer the start of a Hebrew line
+        if (taken && start >= 0) { if (rtl ? x - start >= best[1] - best[0] : x - start > best[1] - best[0]) best = [start, x]; start = -1; } // on a tie, the later run: the side nearer the start of a Hebrew line
       }
       if (!hit) break;
       if ((best[1] - best[0]) / k >= Math.max(box.width * 0.4, 70)) {
@@ -468,10 +471,10 @@ export function pageRange(page) {
 // whole notebook and show on every page whose dates they touch. `first` opens the sheet on one event's details.
 export async function eventsSheet(range, onchange, first = null) {
   const evs = await getEvents(), body = h('div', { class: 'helpers' });
-  const dm = (x) => { const [, mm, dd] = x.split('-').map(Number); return `${dd}.${mm}`; };
+  const dm = (x) => { const [, mm, dd] = x.split('-').map(Number); return dayMonth(dd, mm); };
   const today = new Date(), start = range ? range[0] : isoOf(today.getFullYear(), today.getMonth(), today.getDate());
   let editing = first, color = EVENT_COLORS[0], mode = first && first.rep ? 'rep' : 'span', days = first && first.rep ? [...first.rep.wd] : [fromIso(start).getDay()], every = first && first.rep ? first.rep.every || 1 : 1;
-  const when = (e) => (e.rep ? `כל ${e.rep.every === 2 ? 'שבועיים ב' : ''}יום ${e.rep.wd.map((w) => DAYS[w]).join(', ')}${e.rep.time ? ' · ' + e.rep.time : ''}` : `⁦${dm(e.from)}–${dm(e.to)}⁩`);
+  const when = (e) => (e.rep ? tr(e.rep.every === 2 ? 'כל שבועיים ביום {d}' : 'כל יום {d}', { d: e.rep.wd.map((w) => DAYS[w]).join(', ') }) + (e.rep.time ? ' · ' + e.rep.time : '') : `⁦${dm(e.from)}–${dm(e.to)}⁩`);
   async function paint() {
     const on = await holidaySets(), shown = evs.filter((e) => !range || (e.rep ? e.from <= range[1] && (!e.until || e.until >= range[0]) : e.from <= range[1] && e.to >= range[0]));
     const name = h('input', { class: 'field', placeholder: mode === 'rep' ? 'למשל: חוג ציור' : 'למשל: חופשה בצפון', maxlength: 40, enterkeyhint: 'done' }), from = h('input', { class: 'field', type: 'date' }), to = h('input', { class: 'field', type: 'date' }), time = h('input', { class: 'field', type: 'time' });
@@ -503,7 +506,7 @@ export async function eventsSheet(range, onchange, first = null) {
         mode === 'rep' ? null : swatches, // a repeating event is written plainly, without a colour
         h('button', { class: 'btn primary', type: 'submit' }, editing ? (editing.rep ? 'לשמור לכל הפעמים' : 'שמירה') : 'להוסיף'),
         editing ? h('button', { class: 'btn', type: 'button', onclick: () => { editing = null; paint(); } }, 'ביטול העריכה') : null,
-        off.length ? h('div', { class: 'ev-off' }, h('small', {}, 'פעמים ששונות מהסדרה. נגיעה מחזירה לרגיל:'), h('div', { class: 'chips' }, ...off.map(([iso2, x]) => h('button', { type: 'button', class: 'chip', onclick: async () => { delete editing.ex[iso2]; await saveEvents(); await onchange(); paint(); } }, `${dm(iso2)} · ${x.skip ? 'לא מתקיים' : [x.time, x.t].filter(Boolean).join(' ')}`)))) : null),
+        off.length ? h('div', { class: 'ev-off' }, h('small', {}, 'פעמים ששונות מהסדרה. נגיעה מחזירה לרגיל:'), h('div', { class: 'chips' }, ...off.map(([iso2, x]) => h('button', { type: 'button', class: 'chip', onclick: async () => { delete editing.ex[iso2]; await saveEvents(); await onchange(); paint(); } }, `${dm(iso2)} · ${x.skip ? tr('לא מתקיים') : [x.time, x.t].filter(Boolean).join(' ')}`)))) : null),
       h('b', {}, 'חגים שמופיעים בלוחות'),
       ...HOLIDAY_SETS.map(([id, label, note]) => { const b = h('button', { class: 'switch-row', role: 'switch', 'aria-checked': String(on.includes(id)), onclick: async () => { const now = (await holidaySets()).filter((x) => x !== id); if (b.getAttribute('aria-checked') !== 'true') now.push(id); await setHolidaySets(now); b.setAttribute('aria-checked', String(now.includes(id))); await onchange(); } }, h('span', {}, h('b', {}, label), note ? h('small', {}, note) : null), h('span', { class: 'switch' })); return b; }));
   }
