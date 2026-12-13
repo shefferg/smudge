@@ -590,3 +590,50 @@ textarea.field.tall { min-height: 190px; resize: vertical; line-height: 1.5; }
 [dir="ltr"] .pl-ev b { right: auto; left: .45em; }
 [dir="ltr"] .page-wrap { box-shadow: 2px 2px 0 #F6F0E5, 3px 3px 0 #CFC6B8, 5px 5px 0 #F6F0E5, 6px 6px 0 #BDB4A6, 0 16px 28px rgba(30, 26, 20, .32); }
 [dir="ltr"] .bb-undo .ico, [dir="ltr"] .bb-redo .ico { transform: scaleX(-1); }
+
+/* ---------- workshops ---------- */
+.shelf-sub { margin: 4px 24px 0; text-align: center; color: #3A3630; font-size: 15px; max-width: 34em; }
+.shelf .shelf-title { margin-top: 30px; }
+.shelf-more { border: 1.5px solid rgba(30, 29, 28, .45); border-radius: 50%; width: 40px; height: 40px; flex: none; background: rgba(255, 253, 249, .5); }
+.ws-grid { width: min(94vw, 620px); margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 22px; padding: 0 6px 20px; }
+.ws-card { display: flex; flex-direction: column; gap: 9px; min-width: 0; color: var(--ink); text-decoration: none; }
+.ws-card img { width: 100%; aspect-ratio: 1000 / 1400; object-fit: cover; border-radius: 4px; background: var(--paper); box-shadow: 0 8px 16px rgba(30, 26, 20, .28), 0 1px 3px rgba(30, 26, 20, .3); transform: rotate(-1.2deg); }
+.ws-card:nth-child(even) img { transform: rotate(1deg); }
+.ws-card span { display: flex; flex-direction: column; gap: 1px; }
+.ws-card b { font-size: 15.5px; }
+.ws-card small { font-size: 12.5px; color: #3A3630; }
+.ws-len { font-size: 13px; color: #4A453F; margin: 0; }
+.ws-view { height: 100%; display: flex; flex-direction: column; background: var(--ground); }
+.ws-scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 22px 18px 40px; }
+.ws-scroll > * { max-width: 640px; margin-inline: auto; }
+.ws-pic { display: block; width: 100%; aspect-ratio: 1000 / 1400; object-fit: cover; border-radius: 4px; background: var(--paper); box-shadow: 0 6px 14px rgba(30, 26, 20, .22), 0 1px 3px rgba(30, 26, 20, .25); }
+video.ws-pic { background: #1E1D1C; object-fit: contain; }
+.ws-hero { display: grid; grid-template-columns: minmax(0, 190px) minmax(0, 1fr); gap: 22px; align-items: start; }
+.ws-hero > div { display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
+.ws-hero h1 { font-family: var(--display); font-size: 34px; line-height: 1; font-weight: 700; margin: 0; }
+.ws-hero p { margin: 0; font-size: 15.5px; line-height: 1.5; }
+.ws-sub { font-weight: 700; }
+.ws-start { gap: 8px; margin-top: 6px; }
+.ws-steps { list-style: none; padding: 0; margin-top: 30px; margin-bottom: 0; display: flex; flex-direction: column; gap: 22px; }
+.ws-steps li { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 18px; align-items: start; }
+.ws-steps li > div { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; padding-top: 4px; }
+.ws-steps b { font-size: 17px; }
+.ws-steps p { margin: 0; font-size: 15px; line-height: 1.5; }
+.ws-n { width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: var(--ground); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+.ws-end { margin-top: 30px; display: flex; justify-content: center; }
+@media (max-width: 480px) { .ws-hero { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); gap: 14px; } .ws-hero h1 { font-size: 28px; } .ws-steps li { grid-template-columns: minmax(0, 104px) minmax(0, 1fr); gap: 13px; } }
+/* the strip of a workshop inside the studio */
+.lesson { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #FFF6D8; border-bottom: 1.5px solid rgba(30, 29, 28, .2); position: relative; z-index: 2; }
+.lesson[hidden] { display: none; }
+.lesson-pic { flex: none; position: relative; width: 50px; aspect-ratio: 1000 / 1400; border-radius: 3px; overflow: hidden; box-shadow: 0 2px 5px rgba(30, 26, 20, .3); }
+.lesson-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lesson-pic .ico { position: absolute; inset: 0; margin: auto; color: #fff; }
+.lesson-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lesson-text small { font-size: 11.5px; color: #5A5247; }
+.lesson-text b { font-size: 15px; }
+.lesson-text p { margin: 1px 0 0; font-size: 13.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lesson-nav { flex: none; display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+.lesson-next { min-height: 40px; padding: 0 14px; font-size: 14px; }
+.lesson-nav .mini-btn { min-height: 30px; font-size: 12.5px; }
+/* on a phone the tabs may be wider than a page that has been made smaller, so they centre over it instead of being cut */
+@media (max-width: 520px) { .layers { inset-inline: auto; left: 50%; transform: translateX(-50%); width: max-content; min-width: calc(100% - 24px); max-width: calc(100vw - 10px); } .layer { flex: 1 1 auto; padding: 0 5px; } }

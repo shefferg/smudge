@@ -5,5 +5,5 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 const here = fileURLToPath(new URL('..', import.meta.url)), site = join(here, '..'), out = join(here, 'www');
 rmSync(out, { recursive: true, force: true }); mkdirSync(out);
-for (const f of ['index.html', 'manifest.webmanifest', 'css', 'js', 'fonts', 'icons']) cpSync(join(site, f), join(out, f), { recursive: true });
+for (const f of ['index.html', 'manifest.webmanifest', 'css', 'js', 'fonts', 'icons', 'workshops']) cpSync(join(site, f), join(out, f), { recursive: true });
 console.log('www ready');

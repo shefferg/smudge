@@ -5,6 +5,8 @@ import { tr } from './i18n.js';
 import { h, svg, sheet, closeSheet, ask, toast, confirmSheet } from './ui.js';
 import { store, isCover } from './store.js';
 import { guide } from './guide.js';
+import { workshop, stepPicture } from './workshops.js';
+import { getLang } from './i18n.js';
 import { Engine, TOOLS } from './engine.js';
 import { toolPicture, panPicture } from './toolart.js';
 import { PALETTES, INK, STENCILS, stencilThumb, STAMPS, stampThumb, getPapers, PAPER_FAMILIES, PUNCHES, punchPath, TEXT_STYLES, W, H, mk } from './assets.js';
@@ -311,8 +313,38 @@ export async function openStudio(root, page, { onExit }) {
     makeRoom();
   }
   const ro = new ResizeObserver(fit);
-  root.replaceChildren(h('div', { class: 'studio' }, bar, stage, tray));
+  // ---- a workshop followed on this page: one step at a time, with the right layer and tool made ready ----
+  const lesson = page.lesson && !page.lesson.done ? workshop(page.lesson.id) : null, strip = h('div', { class: 'lesson', hidden: !lesson });
+  function readyStep() {
+    const s = lesson.steps[page.lesson.step].set || {}, i = eng.kinds.indexOf(s.kind);
+    if (eng.piece) eng.glue();
+    if (i >= 0) eng.setLayer(i);
+    if (s.tool) setTool(s.tool, true);
+    if ('stencil' in s) eng.setStencil(s.stencil);
+    if (s.color) eng.color = s.color;
+    if (s.stamp) eng.stampId = s.stamp;
+    if (s.paper) eng.paperId = s.paper;
+    if ('ruler' in s) eng.ruler = s.ruler;
+    paintLayers(); paintTray();
+  }
+  function paintLesson() {
+    if (!lesson || page.lesson.done) { strip.hidden = true; return; }
+    const n = page.lesson.step, st = lesson.steps[n], last = n === lesson.steps.length - 1;
+    const move = (d) => { page.lesson.step = n + d; store.putPage(page); readyStep(); paintLesson(); };
+    const close = (msg) => { page.lesson.done = true; store.putPage(page); strip.hidden = true; toast(msg); };
+    const big = () => sheet(st.title, h('div', { class: 'helpers' },
+      st.video ? h('video', { class: 'ws-pic', src: st.video.src, poster: st.video.poster || null, controls: true, playsinline: true, preload: 'metadata' }) : h('img', { class: 'ws-pic', src: stepPicture(lesson, n, getLang()), alt: '' }),
+      h('p', {}, st.text)));
+    strip.replaceChildren(
+      h('button', { class: 'lesson-pic', 'aria-label': 'להגדיל את התמונה של הצעד', onclick: big }, h('img', { src: stepPicture(lesson, n, getLang()), alt: '', draggable: 'false' }), st.video ? svg('M8 5l11 7-11 7z', 18) : null),
+      h('div', { class: 'lesson-text' }, h('small', {}, tr('סדנה · צעד {a} מתוך {n}', { a: n + 1, n: lesson.steps.length })), h('b', {}, st.title), h('p', {}, st.text)),
+      h('div', { class: 'lesson-nav' },
+        h('button', { class: 'btn primary lesson-next', onclick: () => (last ? close('כל הכבוד! העמוד נשאר ביומן שלך.') : move(1)) }, last ? 'סיימתי' : 'הצעד הבא'),
+        n ? h('button', { class: 'mini-btn', onclick: () => move(-1) }, 'הקודם') : h('button', { class: 'mini-btn', onclick: () => close('הסדנה נסגרה. העמוד נשאר ביומן.') }, 'לסגור את הסדנה')));
+  }
+  if (lesson) { readyStep(); paintLesson(); }
+  root.replaceChildren(h('div', { class: 'studio' }, bar, strip, stage, tray));
   ro.observe(stage); fit(); paintLayers(); paintTray(); paintBar();
-  guide('studio', [['.layers', 'כל לשונית היא שכבה: רקע, טקסטורה, קולאז׳, סימנים ומילים. עובדים על שכבה אחת בכל פעם.'], ['.tools', 'בוחרים כלי, ומציירים באצבע ישר על העמוד.'], ['.tin-row', 'כאן בוחרים צבע. הכפתור שלידו מחליף פלטה.'], ['.bb-undo', 'טעות? ביטול מחזיר צעד אחד אחורה.'], ['.bar-back', 'העמוד נשמר לבד. מכאן חוזרים ליומן.']]);
+  if (!lesson) guide('studio', [['.layers', 'כל לשונית היא שכבה: רקע, טקסטורה, קולאז׳, סימנים ומילים. עובדים על שכבה אחת בכל פעם.'], ['.tools', 'בוחרים כלי, ומציירים באצבע ישר על העמוד.'], ['.tin-row', 'כאן בוחרים צבע. הכפתור שלידו מחליף פלטה.'], ['.bb-undo', 'טעות? ביטול מחזיר צעד אחד אחורה.'], ['.bar-back', 'העמוד נשמר לבד. מכאן חוזרים ליומן.']]);
   return { eng, flush: () => { clearTimeout(timer); return save(); }, destroy: async () => { ro.disconnect(); clearTimeout(timer); clearTimeout(roomTimer); await save(); } };
 }

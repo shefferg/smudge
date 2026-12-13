@@ -4,6 +4,8 @@ import { h, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
 import { store, uid, isCover } from './store.js';
 import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n.js';
 import { guide, endGuide, resetGuide } from './guide.js';
+import { WORKSHOPS, workshop, stepPicture } from './workshops.js';
+import { TOOLS } from './engine.js';
 import { openStudio } from './studio.js';
 import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS, presetBlocks, sizePlanner, pageRange, eventsSheet } from './planner.js';
 import { maskOf } from './engine.js';
@@ -487,7 +489,7 @@ async function shelf() {
         cv.label ? h('span', { class: 'cover-label' }, h('b', {}, 'Smudge'), cv.name ? h('i', {}, cv.name) : null, cv.line ? h('small', {}, cv.line) : null) : null),
       h('div', { class: 'shelf-meta' },
         h('span', {}, h('b', { dir: 'auto' }, j.name), h('small', {}, `${lang} · ${n === 0 ? tr('ריק') : n === 1 ? tr('עמוד אחד') : tr('{n} עמודים', { n })}`)),
-        h('button', { class: 'icon-btn', 'aria-label': tr('אפשרויות ליומן {n}', { n: j.name }), onclick: () => journalSheet(j, list) }, svg('M5 12h.01M12 12h.01M19 12h.01', 24, 'stroke-width="3"'))));
+        h('button', { class: 'icon-btn shelf-more', title: 'אפשרויות', 'aria-label': tr('אפשרויות ליומן {n}', { n: j.name }), onclick: () => journalSheet(j, list) }, svg('M5 12h.01M12 12h.01M19 12h.01', 22, 'stroke-width="3"'))));
   }));
   app.replaceChildren(h('main', { class: 'desk shelf' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
@@ -495,7 +497,45 @@ async function shelf() {
     h('h1', { class: 'shelf-title' }, 'היומנים שלי'),
     list.length ? null : h('p', { class: 'shelf-empty' }, 'עוד אין כאן יומן. פותחים אחד, ומתחילים.'),
     h('div', { class: 'shelf-grid' }, ...cards,
-      h('button', { class: 'shelf-new', onclick: () => newJournalSheet(list) }, svg('M12 5v14M5 12h14', 30), h('b', {}, 'יומן חדש')))));
+      h('button', { class: 'shelf-new', onclick: () => newJournalSheet(list) }, svg('M12 5v14M5 12h14', 30), h('b', {}, 'יומן חדש'))),
+    h('h2', { class: 'shelf-title' }, 'סדנאות'),
+    h('p', { class: 'shelf-sub' }, 'שיעורים קצרים, צעד אחרי צעד. קוראים, ואז עושים על עמוד אמיתי ביומן.'),
+    h('div', { class: 'ws-grid' }, ...WORKSHOPS.map((w) => h('a', { class: 'ws-card', href: '#/w/' + w.id },
+      h('img', { src: stepPicture(w, undefined, getLang()), alt: '', loading: 'lazy', draggable: 'false' }),
+      h('span', {}, h('b', {}, w.title), h('small', {}, w.sub), h('small', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length }))))))));
+}
+// ---------- a workshop: read it through, then do it on a page of a journal ----------
+async function workshopView(id) {
+  const w = workshop(id); if (!w) { location.hash = '#/shelf'; return; }
+  const list = await store.journals(), last = await store.meta('journal'), was = list.find((j) => j.id === last) || list[0];
+  setLang(was ? was.lang : deviceLang());
+  const lang = getLang(), names = [...new Set(w.steps.map((st) => tr(TOOLS[st.set.tool.split(':')[0]].name)))];
+  const media = (st, n) => (st.video
+    ? h('video', { class: 'ws-pic', src: st.video.src, poster: st.video.poster || null, controls: true, playsinline: true, preload: 'metadata' })
+    : h('img', { class: 'ws-pic', src: stepPicture(w, n, lang), alt: '', loading: n ? 'lazy' : 'eager' }));
+  const start = async () => {
+    const all = await store.journals();
+    if (!all.length) { toast('קודם פותחים יומן. הסדנה תחכה כאן.'); newJournalSheet(all); return; }
+    const go = async (j) => {
+      closeSheet(); await enter(j);
+      const page = { id: uid(), created: Date.now(), kind: 'art', paper: w.paper, title: tr(w.title), lesson: { id: w.id, step: 0 } };
+      await store.putPage(page, true); pos = (await store.pages()).length; sessionStorage.setItem(posKey(), pos);
+      location.hash = '#/s/' + page.id;
+    };
+    if (all.length === 1) return go(all[0]);
+    sheet('באיזה יומן?', h('div', { class: 'helpers' }, h('p', { class: 'muted' }, 'הסדנה תיפתח על עמוד חדש בסוף היומן.'), ...all.map((j) => h('button', { class: 'btn', dir: 'auto', onclick: () => go(j) }, j.name))));
+  };
+  const startBtn = () => h('button', { class: 'btn primary ws-start', onclick: start }, svg('M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3', 18), 'לעשות את זה ביומן שלי');
+  app.replaceChildren(h('main', { class: 'ws-view' },
+    h('header', { class: 'bar' }, h('a', { class: 'bar-back', href: '#/shelf' }, svg('M9 5l7 7-7 7', 18), 'סדנאות'), h('span', { class: 'bar-title' }, w.title), h('div', { class: 'bar-actions' })),
+    h('div', { class: 'ws-scroll' },
+      h('section', { class: 'ws-hero' },
+        h('img', { class: 'ws-pic', src: stepPicture(w, undefined, lang), alt: '' }),
+        h('div', {}, h('h1', {}, w.title), h('p', { class: 'ws-sub' }, w.sub), h('p', {}, w.intro),
+          h('p', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length })),
+          h('p', { class: 'ws-len' }, tr('מה צריך: {t}', { t: names.join(', ') })), startBtn())),
+      h('ol', { class: 'ws-steps' }, ...w.steps.map((st, n) => h('li', {}, media(st, n), h('div', {}, h('span', { class: 'ws-n' }, String(n + 1)), h('b', {}, st.title), h('p', {}, st.text))))),
+      h('div', { class: 'ws-end' }, startBtn()))));
 }
 // A new journal: its name, its language (which also sets the way it turns), the colour of its cover.
 function newJournalSheet(list, state) {
@@ -543,8 +583,9 @@ async function route() {
   if (current) { const c = current; current = null; try { await c.destroy(); } catch (err) { console.error(err); } }
   closeSheet();
   endGuide();
-  const m = location.hash.match(/^#\/(p|s)\/(.+)$/);
+  const m = location.hash.match(/^#\/(p|s)\/(.+)$/), ws = location.hash.match(/^#\/w\/(.+)$/);
   try {
+    if (ws) return await workshopView(ws[1]);
     const list = await store.journals();
     if (!m) { // the app opens on the shelf; '#/' is the open journal
       const open = await store.meta('journal'), j = list.find((x) => x.id === open);

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>Workshop pictures</title><link rel="stylesheet" href="../css/fonts.css"></head>
+<body>
+<!-- Makes the step pictures of the workshops with the app's own tools. Open it through a local server and call make(lang). Not part of the app. -->
+<script type="module">
+import { W, H, mk, pagePaper, getStencil, getPapers, STAMPS, stampCanvas, TEXT_STYLES, textCanvas } from '../js/assets.js';
+import { strokeOn, drawPaper, drawTape } from '../js/engine.js';
+import { stickerCanvas } from '../js/stickers.js';
+import { setLang, tr } from '../js/i18n.js';
+import { WORKSHOPS } from '../js/workshops.js';
+import { OPS } from './ops.js';
+const P = (pts) => pts.map(([x, y]) => ({ x, y }));
+function seed(n) { let s = n >>> 0; Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function run(c, op) {
+  const [kind, a, b, d, e, f, g, i] = op;
+  if (kind === 'stroke' || kind === 'line') {
+    const pts = kind === 'line' ? Array.from({ length: 21 }, (_, k) => ({ x: e[0] + ((f[0] - e[0]) * k) / 20, y: e[1] + ((f[1] - e[1]) * k) / 20 })) : P(e);
+    const t = mk(), x = t.getContext('2d'); strokeOn(x, a, b, pts, d);
+    const st = kind === 'stroke' && f ? getStencil(f) : null; if (st) { x.globalCompositeOperation = 'destination-in'; x.drawImage(st.mask, 0, 0); }
+    c.drawImage(t, 0, 0);
+  } else if (kind === 'stamp') {
+    const cv = stampCanvas(STAMPS.find((s) => s.id === a), d, b); c.save(); c.translate(e, f); c.rotate(g); c.globalAlpha = 0.92; c.drawImage(cv, -cv.width / 2, -cv.height / 2); c.restore();
+  } else if (kind === 'paper') { getPapers(); drawPaper(c, P(b), d, a); }
+  else if (kind === 'tape') { getPapers(); drawTape(c, { x: b[0], y: b[1] }, { x: d[0], y: d[1] }, e, a); }
+  else if (kind === 'sticker') { const cv = stickerCanvas(a); c.save(); c.translate(b, d); c.rotate(f); c.scale(e, e); c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 8; c.shadowOffsetY = 3; c.drawImage(cv, -cv.width / 2, -cv.height / 2); c.restore(); }
+  else if (kind === 'text') { const cv = textCanvas(tr(a), TEXT_STYLES.find((s) => s.id === b), d); c.save(); c.translate(e, f); c.rotate(i); c.scale(g, g); c.drawImage(cv, -cv.width / 2, -cv.height / 2); c.restore(); }
+}
+// Every picture of every workshop in one language: [{ name, url }]
+window.make = async (lang) => {
+  setLang(lang); await document.fonts.ready; for (const f of ['600 64px "Playpen Sans Hebrew"', '700 120px Karantina', '700 54px Assistant']) await document.fonts.load(f, 'אבג Abc');
+  const real = Math.random, out = [];
+  for (const w of WORKSHOPS) {
+    seed(w.id.length * 7919 + 13);
+    const page = mk(), c = page.getContext('2d'); c.drawImage(pagePaper(w.paper), 0, 0);
+    OPS[w.id].forEach((ops, n) => {
+      for (const op of ops) run(c, op);
+      const lingual = n >= (w.words ?? 99); if (lang !== 'he' && !lingual) return;
+      const small = mk(600, 840), s = small.getContext('2d'); s.imageSmoothingQuality = 'high'; s.drawImage(page, 0, 0, 600, 840);
+      out.push({ name: `${w.id}-${n + 1}${lingual ? '-' + lang : ''}.jpg`, url: small.toDataURL('image/jpeg', 0.86) });
+    });
+  }
+  Math.random = real; return out;
+};
+window.ready = true;
+</script></body></html>

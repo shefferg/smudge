@@ -58,7 +58,7 @@ export const store = {
       await run('pages', 'readwrite', (s) => s.delete(p.id));
       await run('blobs', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${p.id}:`, `${p.id}:\uffff`)));
     }
-    for (const k of ['order', 'cover', 'key', 'holidays', 'guide']) await run('meta', 'readwrite', (s) => s.delete(jkey(k, j)));
+    for (const k of ['order', 'cover', 'key', 'holidays', 'guide', 'events']) await run('meta', 'readwrite', (s) => s.delete(jkey(k, j)));
     await this.saveJournals((await this.journals()).filter((x) => x.id !== j));
   },
   async pages() {
