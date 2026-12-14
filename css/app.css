@@ -637,3 +637,10 @@ video.ws-pic { background: #1E1D1C; object-fit: contain; }
 .lesson-nav .mini-btn { min-height: 30px; font-size: 12.5px; }
 /* on a phone the tabs may be wider than a page that has been made smaller, so they centre over it instead of being cut */
 @media (max-width: 520px) { .layers { inset-inline: auto; left: 50%; transform: translateX(-50%); width: max-content; min-width: calc(100% - 24px); max-width: calc(100vw - 10px); } .layer { flex: 1 1 auto; padding: 0 5px; } }
+/* workshops made from films */
+.ws-pic.tall { aspect-ratio: 9 / 16; }
+.ws-face { position: relative; display: block !important; }
+.ws-play { position: absolute; inset-inline-start: 8px; bottom: 10px; width: 30px; height: 30px; border-radius: 50%; background: rgba(30, 29, 28, .78); color: #fff; display: flex; align-items: center; justify-content: center; }
+.ws-by { font-size: 13.5px !important; color: #4A453F; }
+.ws-steps li .btn { margin-top: 6px; }
+.sheet video.ws-pic { max-height: 62vh; width: auto; max-width: 100%; margin: 0 auto; }

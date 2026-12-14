@@ -501,7 +501,7 @@ async function shelf() {
     h('h2', { class: 'shelf-title' }, 'סדנאות'),
     h('p', { class: 'shelf-sub' }, 'שיעורים קצרים, צעד אחרי צעד. קוראים, ואז עושים על עמוד אמיתי ביומן.'),
     h('div', { class: 'ws-grid' }, ...WORKSHOPS.map((w) => h('a', { class: 'ws-card', href: '#/w/' + w.id },
-      h('img', { src: stepPicture(w, undefined, getLang()), alt: '', loading: 'lazy', draggable: 'false' }),
+      h('span', { class: 'ws-face' }, h('img', { src: stepPicture(w, undefined, getLang()), alt: '', loading: 'lazy', draggable: 'false' }), w.film ? h('i', { class: 'ws-play' }, svg('M8 5l11 7-11 7z', 16)) : null),
       h('span', {}, h('b', {}, w.title), h('small', {}, w.sub), h('small', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length }))))))));
 }
 // ---------- a workshop: read it through, then do it on a page of a journal ----------
@@ -509,16 +509,30 @@ async function workshopView(id) {
   const w = workshop(id); if (!w) { location.hash = '#/shelf'; return; }
   const list = await store.journals(), last = await store.meta('journal'), was = list.find((j) => j.id === last) || list[0];
   setLang(was ? was.lang : deviceLang());
-  const lang = getLang(), names = [...new Set(w.steps.map((st) => tr(TOOLS[st.set.tool.split(':')[0]].name)))];
+  const lang = getLang(), names = [...new Set(w.steps.filter((st) => st.set && st.set.tool).map((st) => tr(TOOLS[st.set.tool.split(':')[0]].name)))];
   const media = (st, n) => (st.video
-    ? h('video', { class: 'ws-pic', src: st.video.src, poster: st.video.poster || null, controls: true, playsinline: true, preload: 'metadata' })
+    ? h('video', { class: 'ws-pic tall', src: st.video.src, poster: st.video.poster || null, controls: true, muted: true, loop: true, playsinline: true, preload: 'none' })
     : h('img', { class: 'ws-pic', src: stepPicture(w, n, lang), alt: '', loading: n ? 'lazy' : 'eager' }));
+  // a step of a workshop that sets up the journal itself opens the matching kind of page
+  const open = async (what) => {
+    const all = await store.journals();
+    if (what === 'journal' || !all.length) return newJournalSheet(all);
+    const go = async (j) => { closeSheet(); await enter(j); pos = (await store.pages()).length + 1; sessionStorage.setItem(posKey(), pos); ({ year: yearSheet, list: listSheet, art: paperSheet })[what](); };
+    if (all.length === 1) return go(all[0]);
+    sheet('באיזה יומן?', h('div', { class: 'helpers' }, ...all.map((j) => h('button', { class: 'btn', dir: 'auto', onclick: () => go(j) }, j.name))));
+  };
+  const doable = w.steps.some((st) => st.set);
   const start = async () => {
     const all = await store.journals();
     if (!all.length) { toast('קודם פותחים יומן. הסדנה תחכה כאן.'); newJournalSheet(all); return; }
     const go = async (j) => {
       closeSheet(); await enter(j);
-      const page = { id: uid(), created: Date.now(), kind: 'art', paper: w.paper, title: tr(w.title), lesson: { id: w.id, step: 0 } };
+      let page = { id: uid(), created: Date.now(), kind: 'art', paper: w.paper, title: tr(w.title), lesson: { id: w.id, step: 0 } };
+      if (w.page === 'month') { // a month page of its own: this month, or the first one after it that the journal does not have yet
+        const now = new Date(), have = (await store.pages()).filter((p) => p.kind === 'month').map((p) => p.data.y * 12 + p.data.m); let k = now.getFullYear() * 12 + now.getMonth(); while (have.includes(k)) k++;
+        page = { id: page.id, created: page.created, kind: 'month', paper: 'dots', data: newPlanner('month', now, { y: Math.floor(k / 12), m: k % 12 }), lesson: page.lesson };
+        const look = await store.meta('titlestyle'); if (look) page.data.ts = { ...look };
+      }
       await store.putPage(page, true); pos = (await store.pages()).length; sessionStorage.setItem(posKey(), pos);
       location.hash = '#/s/' + page.id;
     };
@@ -530,12 +544,13 @@ async function workshopView(id) {
     h('header', { class: 'bar' }, h('a', { class: 'bar-back', href: '#/shelf' }, svg('M9 5l7 7-7 7', 18), 'סדנאות'), h('span', { class: 'bar-title' }, w.title), h('div', { class: 'bar-actions' })),
     h('div', { class: 'ws-scroll' },
       h('section', { class: 'ws-hero' },
-        h('img', { class: 'ws-pic', src: stepPicture(w, undefined, lang), alt: '' }),
-        h('div', {}, h('h1', {}, w.title), h('p', { class: 'ws-sub' }, w.sub), h('p', {}, w.intro),
+        w.film ? h('video', { class: 'ws-pic tall', src: `workshops/media/${w.id}.mp4`, poster: stepPicture(w), controls: true, muted: true, playsinline: true, preload: 'none' }) : h('img', { class: 'ws-pic', src: stepPicture(w, undefined, lang), alt: '' }),
+        h('div', {}, h('h1', {}, w.title), h('p', { class: 'ws-sub' }, w.sub), w.film ? h('p', { class: 'ws-by' }, 'מתוך סרטון של Page By Page') : null, h('p', {}, w.intro),
           h('p', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length })),
-          h('p', { class: 'ws-len' }, tr('מה צריך: {t}', { t: names.join(', ') })), startBtn())),
-      h('ol', { class: 'ws-steps' }, ...w.steps.map((st, n) => h('li', {}, media(st, n), h('div', {}, h('span', { class: 'ws-n' }, String(n + 1)), h('b', {}, st.title), h('p', {}, st.text))))),
-      h('div', { class: 'ws-end' }, startBtn()))));
+          names.length ? h('p', { class: 'ws-len' }, tr('מה צריך: {t}', { t: names.join(', ') })) : null, doable ? startBtn() : null)),
+      h('ol', { class: 'ws-steps' + (w.film ? ' film' : '') }, ...w.steps.map((st, n) => h('li', {}, media(st, n), h('div', {}, h('span', { class: 'ws-n' }, String(n + 1)), h('b', {}, st.title), h('p', {}, st.text),
+        st.open ? h('button', { class: 'btn', onclick: () => open(st.open) }, st.go) : null)))),
+      doable ? h('div', { class: 'ws-end' }, startBtn()) : null)));
 }
 // A new journal: its name, its language (which also sets the way it turns), the colour of its cover.
 function newJournalSheet(list, state) {

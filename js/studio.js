@@ -325,6 +325,7 @@ export async function openStudio(root, page, { onExit }) {
     if (s.stamp) eng.stampId = s.stamp;
     if (s.paper) eng.paperId = s.paper;
     if ('ruler' in s) eng.ruler = s.ruler;
+    if ('tape' in s) eng.setTape(s.tape);
     paintLayers(); paintTray();
   }
   function paintLesson() {
@@ -333,7 +334,7 @@ export async function openStudio(root, page, { onExit }) {
     const move = (d) => { page.lesson.step = n + d; store.putPage(page); readyStep(); paintLesson(); };
     const close = (msg) => { page.lesson.done = true; store.putPage(page); strip.hidden = true; toast(msg); };
     const big = () => sheet(st.title, h('div', { class: 'helpers' },
-      st.video ? h('video', { class: 'ws-pic', src: st.video.src, poster: st.video.poster || null, controls: true, playsinline: true, preload: 'metadata' }) : h('img', { class: 'ws-pic', src: stepPicture(lesson, n, getLang()), alt: '' }),
+      st.video ? h('video', { class: 'ws-pic tall', src: st.video.src, poster: st.video.poster || null, controls: true, muted: true, loop: true, autoplay: true, playsinline: true }) : h('img', { class: 'ws-pic', src: stepPicture(lesson, n, getLang()), alt: '' }),
       h('p', {}, st.text)));
     strip.replaceChildren(
       h('button', { class: 'lesson-pic', 'aria-label': 'להגדיל את התמונה של הצעד', onclick: big }, h('img', { src: stepPicture(lesson, n, getLang()), alt: '', draggable: 'false' }), st.video ? svg('M8 5l11 7-11 7z', 18) : null),
