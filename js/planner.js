@@ -1,6 +1,6 @@
 // Journal pages: day, week, month, half-year plan and list. Day, week and month each come in a few layouts. They are plain HTML laid over
 // the page art, so the text stays searchable and editable.
-import { h, sheet, closeSheet, ask, svg, toast } from './ui.js';
+import { h, raw, sheet, closeSheet, ask, svg, toast } from './ui.js';
 import { tr, dayMonth, isRtl } from './i18n.js';
 import { store } from './store.js';
 import { PALETTES, INK, getPapers, PAPER_FAMILIES } from './assets.js';
@@ -77,7 +77,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   // the turns of repeating events on these dates, each a line of its own: the hour, and what it is
   const occOf = (...dates) => dates.flatMap((x) => eventsOn(isoOf(x.getFullYear(), x.getMonth(), x.getDate()), evs).filter((e) => e.rep));
   const occRows = (...dates) => occOf(...dates).map((o) => h('div', { class: 'pl-item pl-occ' }, h('span', { class: 'pl-otime' }, o.time || '↻'),
-    readonly ? h('span', { class: 'pl-text' }, o.t) : h('button', { class: 'pl-text', onclick: () => occSheet(o) }, o.t)));
+    readonly ? h('span', { class: 'pl-text' }, raw(o.t)) : h('button', { class: 'pl-text', onclick: () => occSheet(o) }, o.t)));
   const glyphOf = (it) => { if (it.k === 'p') return ''; const k = key.find((x) => x.id === it.k) || key[0]; return k.task ? ['•', '✓', '←'][it.s || 0] : k.g; };
   const redraw = () => renderPlanner(root, page, { readonly: edit ? false : readonly, onchange, onrender, edit });
   const changed = () => { onchange(); redraw(); };
@@ -86,7 +86,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   const PLAIN = { id: 'p', g: '', name: 'בלי סימן' };
   const itemRow = (list, it) => h('div', { class: 'pl-item' + (it.s ? ' done' : '') + (it.k === 'p' ? ' plain' : '') },
     it.k === 'p' ? null : h('button', { class: 'pl-glyph k-' + it.k, 'aria-label': 'שינוי מצב', onclick: () => { if (readonly) return; const k = key.find((x) => x.id === it.k); if (k && k.task) { it.s = ((it.s || 0) + 1) % 3; changed(); } } }, glyphOf(it)),
-    h('button', { class: 'pl-text', onclick: () => { if (!readonly) lineSheet(list, it); } }, it.t));
+    h('button', { class: 'pl-text', onclick: () => { if (!readonly) lineSheet(list, it); } }, raw(it.t)));
   const addButton = (list) => readonly ? null : h('button', { class: 'pl-add', 'aria-label': 'הוספת שורה', onclick: () => lineSheet(list) }, '+');
   // Adding a line, or changing one: the words, and the sign before them if one is wanted.
   function lineSheet(list, it) {
@@ -168,7 +168,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     return h('div', { class: 'pl-ybox' },
       h('div', { class: 'pl-boxhead' }, h('span', { class: 'pl-yname' }, MONTHS[mo.m]), h('span', { class: 'pl-day' }, String(mo.y)), readonly ? null : h('button', { class: 'pl-add', 'aria-label': tr('הוספת תאריך ב{m}', { m: MONTHS[mo.m] }), onclick: () => addDate(mo) }, '+')),
       h('div', { class: 'pl-ybody' }, mini, h('div', { class: 'pl-yitems' }, ...rows.map((r) => h('div', { class: 'pl-item pl-date' + (r.hol ? ' hol' : '') }, h('span', { class: 'pl-dnum', style: mark ? { color: mark.c, fontSize: mark.w === '800' ? '1.6em' : mark.w === '700' ? '1.45em' : '' } : {} }, ltr(r.label)),
-        r.open && !readonly ? h('button', { class: 'pl-text', onclick: r.open }, r.t) : h('span', { class: 'pl-text' }, r.t))))));
+        r.open && !readonly ? h('button', { class: 'pl-text', onclick: r.open }, raw(r.t)) : h('span', { class: 'pl-text' }, raw(r.t)))))));
   };
 
   // One turn of a repeating event: change just this time, or go on to the whole series.

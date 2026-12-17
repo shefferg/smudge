@@ -258,7 +258,7 @@ export class Engine {
     this.sizes = {}; this.undoStack = []; this.redoStack = []; this.dirty = new Set();
     this.stencil = null; this.tape = false; this.sym = false; this.smooth = true; this.ruler = false; this.snap = true; this.dotted = false; // ruler: every line is straight. snap: its ends catch the dots of a dotted page
     this.paperId = 'kraft'; this.stampId = 'sprig'; this.stampAngle = 0; this.punchShape = 'circle'; this.sticker = null; this.piece = null; this.stroke = null; this.lasso = null; this.strip = null;
-    this.onchange = () => {}; this.onpiece = () => {};
+    this.onchange = () => {}; this.onpiece = () => {}; this.onword = () => {}; // onword: a written word has just been glued
     this._raf = 0;
     const input = this.input = top || view;
     input.addEventListener('pointerdown', (e) => this._down(e));
@@ -426,7 +426,7 @@ export class Engine {
   }
   placeText(text, styleId) {
     const style = TEXT_STYLES.find((s) => s.id === styleId) || TEXT_STYLES[0];
-    this._float(textCanvas(text, style, this.color), W / 2, H / 2, { shadow: false });
+    this._float(textCanvas(text, style, this.color), W / 2, H / 2, { shadow: false, word: text });
   }
   placeSticker(cv) { this._float(cv, W / 2, H / 2, { shadow: true }); }
   // A picture from the gallery or the camera: a print to glue on, or, with `cover`, big enough to fill the page as a background.
@@ -455,6 +455,7 @@ export class Engine {
     c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(p.s / (p.q || 1), p.s / (p.q || 1)); c.imageSmoothingQuality = 'high';
     if (p.shadow) { c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 9; c.shadowOffsetY = 3; }
     c.globalAlpha = p.a ?? 1; c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2); c.restore();
+    if (p.word) this.onword(p.word);
     this.piece = null; this.onpiece(null); this._changed(p.layer); this.render();
   }
   cancelPiece() { this.piece = null; this.onpiece(null); this.render(); }

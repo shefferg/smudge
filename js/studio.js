@@ -62,6 +62,7 @@ export async function openStudio(root, page, { onExit }) {
   const makeRoom = () => { if (planner) avoidGlued(ghost, wrap, eng.gluedMask()); };
   eng.onchange = () => { clearTimeout(timer); timer = setTimeout(save, 700); paintBar(); clearTimeout(roomTimer); roomTimer = setTimeout(makeRoom, 120); };
   eng.onpiece = () => paintTray();
+  eng.onword = (t) => { page.words = [...(page.words || []), t].slice(-60); }; // kept for the search; the picture itself holds no text
   if (page.stack && page.thumb && page.thumbSig !== JSON.stringify(eng.ids)) { stale = true; timer = setTimeout(save, 300); } // its picture shows an older order of the layers
   const saveStack = () => { if (gone) return null; page.stack = { layers: eng.stackDefs, split: eng.split }; stale = true; makeRoom(); clearTimeout(timer); timer = setTimeout(save, 400); return store.putPage(page); };
 

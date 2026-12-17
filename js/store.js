@@ -61,6 +61,7 @@ export const store = {
     for (const k of ['order', 'cover', 'key', 'holidays', 'guide', 'events']) await run('meta', 'readwrite', (s) => s.delete(jkey(k, j)));
     await this.saveJournals((await this.journals()).filter((x) => x.id !== j));
   },
+  allPages() { return run('pages', 'readonly', (s) => s.getAll()); }, // every page of every journal, covers too
   async pages() {
     const [all, order] = await Promise.all([run('pages', 'readonly', (s) => s.getAll()), this.jmeta('order')]);
     const byId = new Map(all.filter((p) => !isCover(p) && (p.j || 'main') === jid).map((p) => [p.id, p])); // the cover is kept apart from the pages

@@ -675,4 +675,15 @@ export const EN = {
   "עמוד יצירה לנשמה": "A creation page for the soul",
   "ועמוד אחד שהוא רק בשבילך: ציור וצבע, בלי תכנון.": "And one page that is only for you: drawing and color, with no planning.",
   "לפתוח עמוד יצירה": "Open a creation page",
+  // ---- search
+  "חיפוש": "Search",
+  "מה לחפש": "What to look for",
+  "למשל: תשלום, יום הולדת, ספרים": "e.g. payment, birthday, books",
+  "היומן הזה": "This journal",
+  "מחפש בכל מה שכתוב: כותרות של עמודים, שורות ברשימות, ימים, תאריכים ואירועים.": "Searches everything written: page titles, lines in lists, days, dates and events.",
+  "לא נמצא \"{q}\".": "Nothing found for \"{q}\".",
+  "נמצא מקום אחד": "Found in 1 place",
+  "נמצאו {n} מקומות": "Found in {n} places",
+  "עמוד {n}": "Page {n}",
+  "ועוד {n}": "and {n} more",
 };

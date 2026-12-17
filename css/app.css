@@ -644,3 +644,21 @@ video.ws-pic { background: #1E1D1C; object-fit: contain; }
 .ws-by { font-size: 13.5px !important; color: #4A453F; }
 .ws-steps li .btn { margin-top: 6px; }
 .sheet video.ws-pic { max-height: 62vh; width: auto; max-width: 100%; margin: 0 auto; }
+
+/* ---------- search ---------- */
+.search input[type="search"] { -webkit-appearance: none; appearance: none; }
+.found { display: flex; flex-direction: column; gap: 8px; min-height: 30vh; }
+.found-j { font-family: var(--display); font-size: 22px; font-weight: 700; margin: 10px 0 0; }
+.found-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px; border: 1.5px solid rgba(30, 29, 28, .18); border-radius: 12px; background: var(--paper); text-align: start; }
+.found-row:active { background: #F3EBDD; }
+.found-row img, .found-ev { flex: none; width: 46px; aspect-ratio: 1000 / 1400; object-fit: cover; border-radius: 3px; box-shadow: 0 1px 4px rgba(30, 26, 20, .3); background: #EFE7D8; display: flex; align-items: center; justify-content: center; }
+.found-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.found-text b { font-size: 15.5px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.found-text b small, .found-text > small { font-weight: 400; font-size: 12.5px; color: #5A5247; }
+.found-line { font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.found-line i { font-style: normal; color: #5A5247; font-size: 13px; }
+.found mark { background: #FFE27A; color: inherit; border-radius: 3px; padding: 0 2px; }
+/* a narrow header: the byline sits under the name instead of breaking in two */
+.byline { white-space: nowrap; }
+.head-actions { flex: none; }
+@media (max-width: 520px) { .home-head > div:first-child { display: flex; flex-direction: column; min-width: 0; } .home-head .byline { margin-inline-start: 1px; font-size: 11px; } .home-head .wordmark { font-size: 32px; } .head-actions .bar-btn { max-width: 74px; } }

@@ -1,6 +1,6 @@
 // Smudge: the notebook (home), journal pages, and the way into the creation page.
 import { isApp } from './native.js';
-import { h, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
+import { h, raw, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
 import { store, uid, isCover } from './store.js';
 import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n.js';
 import { guide, endGuide, resetGuide } from './guide.js';
@@ -294,6 +294,7 @@ async function home() {
       pos <= n && n ? h('button', { class: 'link-btn', onclick: addHere }, svg('M12 5v14M5 12h14', 16), pos === 0 ? 'להוסיף עמוד בהתחלה' : 'להוסיף עמוד אחריו') : null,
       page ? h('button', { class: 'link-btn', onclick: moveSheet }, svg('M8 7l-4 4 4 4M4 11h16M16 13l4 4-4 4', 16), 'להזיז או למחוק') : null].filter(Boolean));
     getCover().then((cv) => book.style.setProperty('--cover', cv.color));
+    if (wantEvents) { wantEvents = false; eventsSheet(null, () => show(0)); return; } // came here from a search result that is an event
     endGuide();
     if (pos === 0) guide('cover', [['.leaf.cover', 'זאת הכריכה של היומן. נגיעה בה פותחת אותו.'], ['.lk-cover', 'כאן מעצבים את הכריכה: צבע, שם, וגם ציור והדבקות משלך.']]);
     else if (!page) guide('book', [['.leaf.blank .next-grid', 'כאן בוחרים מה יהיה בעמוד החדש: עמוד יצירה חופשי, או עמוד תכנון ליום, לשבוע, לחודש ועוד.'], ['.book-nav', 'מדפדפים עם הכפתורים האלה, או גוררים את הדף כמו במחברת.']]);
@@ -352,6 +353,7 @@ async function home() {
   app.replaceChildren(h('main', { class: 'desk' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
       h('span', { class: 'head-actions' }, h('a', { class: 'bar-btn', href: '#/shelf' }, svg('M5 4h4v16H5zM10 4h4v16h-4zM15.5 6.5l3.6-1 3 13.6-3.6 1z', 20), 'היומנים'), h('button', { class: 'bar-btn', onclick: () => eventsSheet(null, () => show(0)) }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4M7 15h10', 20), 'אירועים וחגים'),
+        h('button', { class: 'icon-btn bb-search', 'aria-label': 'חיפוש', title: 'חיפוש', onclick: () => searchSheet(store.journal()) }, svg(GLASS)),
         h('button', { class: 'icon-btn', 'aria-label': 'על האפליקציה', onclick: about }, svg('M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z')))),
     book,
     label, h('div', { class: 'book-nav' }, prev, mid, next), links));
@@ -470,6 +472,85 @@ async function pageView(id) {
   guide('page', [['.pl-addline, .pl-add, .pl-item', 'נגיעה בשורה או ב-+ פותחת מקום לכתוב.'], ['.bb-layout', 'כאן משנים את מבנה העמוד: פריסה מוכנה, או סידור משלך.'], ['.fab', 'רוצה לצייר או להדביק על העמוד הזה? מכאן.']]);
 }
 
+// ---------- search: everything written in the journals ----------
+const GLASS = 'M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM15.5 15.5L20 20';
+let wantEvents = false;
+// Every piece of writing on a page: [{ text, where, head }]. head: the page's own title. where: the day or date it stands under.
+function textsOf(page) {
+  const out = [], seen = new Set(), d = page.data || {};
+  const add = (text, where, head) => { if (typeof text !== 'string') return; const t = text.trim(); if (!t || /^#[0-9a-f]{3,8}$/i.test(t) || seen.has(t + '|' + (where || ''))) return; seen.add(t + '|' + (where || '')); out.push({ text: t, where, head }); };
+  const walk = (v, where) => {
+    if (Array.isArray(v)) return v.forEach((x) => walk(x, where));
+    if (!v || typeof v !== 'object') return;
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'ts' || k === 'mark') continue; // the look of things, not writing
+      if (typeof x === 'string') { if (k === 't' || k === 'title' || k === 'name' || k === 'text') add(x, where); } else walk(x, where);
+    }
+  };
+  add(titleOf(page), null, true);
+  for (const w of page.words || []) add(w);
+  if (isArt(page)) return out;
+  const rest = { ...d };
+  if (page.kind === 'week' && Array.isArray(d.days)) { d.days.forEach((list, i) => walk(list, i === 5 ? tr('שישי ושבת') : tr('יום {d}', { d: tr(['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי'][i]) }))); delete rest.days; }
+  if (page.kind === 'month' && d.cells) { for (const [day, v] of Object.entries(d.cells)) { const at = tr('{d} ב{m}', { d: day, m: MONTHS_HE[d.m] }); if (typeof v === 'string') add(v, at); else walk(v, at); } delete rest.cells; }
+  if (page.kind === 'year' && Array.isArray(d.months)) { for (const mo of d.months) for (const it of mo.items || []) { if (typeof it.d === 'number') add(it.t, tr('{d} ב{m}', { d: it.d, m: MONTHS_HE[mo.m] })); else walk(it, `${MONTHS_HE[mo.m]} ${mo.y}`); } delete rest.months; }
+  if (d.hours) { for (const [hr, v] of Object.entries(d.hours)) { if (typeof v === 'string') add(v, `${hr}:00`); else walk(v, `${hr}:00`); } delete rest.hours; }
+  walk(rest);
+  return out;
+}
+const plain = (s) => s.toLowerCase().replace(/[\u0591-\u05C7]/g, ''); // without case and without vowel points
+// journal: the id of the journal the search starts in, or null for all of them.
+async function searchSheet(journal) {
+  const list = await store.journals(), pages = await store.allPages(), index = [];
+  for (const j of list) {
+    const order = (await store.jmeta('order', j.id)) || [];
+    const mine = pages.filter((p) => !isCover(p) && (p.j || 'main') === j.id).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    mine.forEach((page, n) => { for (const t of textsOf(page)) index.push({ j, page, n: n + 1, ...t, key: plain(t.text) }); });
+    for (const ev of (await store.jmeta('events', j.id)) || []) if (ev.t) index.push({ j, ev, text: ev.t, key: plain(ev.t) });
+  }
+  let scope = journal && list.some((j) => j.id === journal) ? journal : 'all', timer = 0;
+  const input = h('input', { class: 'field', type: 'search', enterkeyhint: 'search', autocomplete: 'off', placeholder: 'למשל: תשלום, יום הולדת, ספרים', 'aria-label': 'מה לחפש' });
+  const chips = h('div', { class: 'chips' }), found = h('div', { class: 'found', 'aria-live': 'polite' });
+  const paintChips = () => chips.replaceChildren(...(journal && list.length > 1 ? [[journal, 'היומן הזה'], ['all', 'כל היומנים']] : []).map(([id, name]) => h('button', { type: 'button', class: 'chip' + (scope === id ? ' on' : ''), 'aria-pressed': String(scope === id), onclick: () => { scope = id; paintChips(); look(); } }, name)));
+  const marked = (text, words) => { // the text with the first found word lit
+    const low = text.toLowerCase(), w = words.find((x) => low.includes(x)); if (!w) return [raw(text)];
+    const at = low.indexOf(w), from = Math.max(0, at - 40);
+    return [raw((from ? '…' : '') + text.slice(from, at)), h('mark', {}, raw(text.slice(at, at + w.length))), raw(text.slice(at + w.length, at + w.length + 70) + (text.length > at + w.length + 70 ? '…' : ''))];
+  };
+  const go = async (hit) => {
+    closeSheet(); await enter(hit.j);
+    if (hit.ev) { wantEvents = true; return goBook(); }
+    if (isArt(hit.page)) { pos = hit.n; sessionStorage.setItem(posKey(), pos); return goBook(); }
+    location.hash = '#/p/' + hit.page.id;
+  };
+  function look() {
+    const words = plain(input.value).split(/\s+/).filter(Boolean);
+    if (!words.length || words.join('').length < 2) { found.replaceChildren(h('p', { class: 'muted' }, 'מחפש בכל מה שכתוב: כותרות של עמודים, שורות ברשימות, ימים, תאריכים ואירועים.')); return; }
+    const hits = index.filter((e) => (scope === 'all' || e.j.id === scope) && words.every((w) => e.key.includes(w)));
+    if (!hits.length) { found.replaceChildren(h('p', { class: 'muted' }, tr('לא נמצא "{q}".', { q: input.value.trim() }))); return; }
+    const groups = new Map(); // one row for each page, and one for the events of each journal
+    for (const e of hits) { const k = e.ev ? 'ev:' + e.j.id : e.page.id; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
+    const rows = [], many = scope === 'all' && list.length > 1; let last = null;
+    for (const g of [...groups.values()].slice(0, 60)) {
+      const e = g[0];
+      if (many && e.j.id !== last) { last = e.j.id; rows.push(h('h3', { class: 'found-j', dir: 'auto' }, raw(e.j.name))); }
+      const lines = g.filter((x) => !x.head);
+      rows.push(h('button', { class: 'found-row', onclick: () => go(e) },
+        e.ev ? h('span', { class: 'found-ev' }, svg('M4 6h16v14H4zM4 10h16M9 3v4M15 3v4', 22)) : e.page.thumb ? h('img', { src: e.page.thumb, alt: '', loading: 'lazy' }) : h('span', { class: 'found-ev' }),
+        h('span', { class: 'found-text' },
+          h('b', {}, ...(e.ev ? [tr('אירועים')] : g.some((x) => x.head) ? marked(titleOf(e.page), words) : [titleOf(e.page)]), e.ev ? null : h('small', {}, tr('עמוד {n}', { n: e.n }))),
+          ...(e.ev ? g : lines).slice(0, 4).map((x) => h('span', { class: 'found-line' }, x.ev && x.ev.from ? h('i', {}, ltrDate(x.ev.from) + ' ') : x.where ? h('i', {}, x.where + ' · ') : null, ...marked(x.text, words))),
+          (e.ev ? g : lines).length > 4 ? h('small', {}, tr('ועוד {n}', { n: (e.ev ? g : lines).length - 4 })) : null)));
+    }
+    found.replaceChildren(h('small', { class: 'muted' }, hits.length === 1 ? 'נמצא מקום אחד' : tr('נמצאו {n} מקומות', { n: hits.length })), ...rows);
+  }
+  const ltrDate = (iso) => { const [, m, dd] = iso.split('-').map(Number); return '\u2066' + dayMonth(dd, m) + '\u2069'; };
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(look, 140); });
+  paintChips(); look();
+  sheet('חיפוש', h('form', { class: 'helpers search', onsubmit: (e) => { e.preventDefault(); look(); input.blur(); } }, input, chips, found));
+  setTimeout(() => input.focus(), 60);
+}
+
 // ---------- the shelf: every journal on this device, and the way to open a new one ----------
 const journalOf = (page) => (isCover(page) ? (page.id === 'cover' ? 'main' : page.id.slice(6)) : page.j || 'main');
 async function enter(j) { // make a journal the open one: its pages, its language, its direction
@@ -488,12 +569,12 @@ async function shelf() {
         cv.band ? h('span', { class: 'elastic' }) : null,
         cv.label ? h('span', { class: 'cover-label' }, h('b', {}, 'Smudge'), cv.name ? h('i', {}, cv.name) : null, cv.line ? h('small', {}, cv.line) : null) : null),
       h('div', { class: 'shelf-meta' },
-        h('span', {}, h('b', { dir: 'auto' }, j.name), h('small', {}, `${lang} · ${n === 0 ? tr('ריק') : n === 1 ? tr('עמוד אחד') : tr('{n} עמודים', { n })}`)),
+        h('span', {}, h('b', { dir: 'auto' }, raw(j.name)), h('small', {}, `${lang} · ${n === 0 ? tr('ריק') : n === 1 ? tr('עמוד אחד') : tr('{n} עמודים', { n })}`)),
         h('button', { class: 'icon-btn shelf-more', title: 'אפשרויות', 'aria-label': tr('אפשרויות ליומן {n}', { n: j.name }), onclick: () => journalSheet(j, list) }, svg('M5 12h.01M12 12h.01M19 12h.01', 22, 'stroke-width="3"'))));
   }));
   app.replaceChildren(h('main', { class: 'desk shelf' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
-      h('span', { class: 'head-actions' }, h('button', { class: 'icon-btn', 'aria-label': 'על האפליקציה', onclick: about }, svg('M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z')))),
+      h('span', { class: 'head-actions' }, list.length ? h('button', { class: 'bar-btn', onclick: () => searchSheet(null) }, svg(GLASS, 20), 'חיפוש') : null, h('button', { class: 'icon-btn', 'aria-label': 'על האפליקציה', onclick: about }, svg('M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z')))),
     h('h1', { class: 'shelf-title' }, 'היומנים שלי'),
     list.length ? null : h('p', { class: 'shelf-empty' }, 'עוד אין כאן יומן. פותחים אחד, ומתחילים.'),
     h('div', { class: 'shelf-grid' }, ...cards,

@@ -1,6 +1,8 @@
 // Tiny DOM helpers and the shared bottom sheet.
 import { tr } from './i18n.js';
 const SPOKEN = new Set(['aria-label', 'title', 'placeholder', 'alt']);
+// What the user wrote is shown as it is: raw('...') keeps a text out of the translation below.
+export const raw = (text) => document.createTextNode(text ?? '');
 // Every text that goes on screen passes here, so this is where it is put into the journal's language.
 export function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
