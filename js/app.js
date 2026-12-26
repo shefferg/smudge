@@ -6,7 +6,7 @@ import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n
 import { guide, endGuide, resetGuide } from './guide.js';
 import { WORKSHOPS, workshop, stepPicture } from './workshops.js';
 import { TOOLS, flatOf } from './engine.js';
-import { openStudio } from './studio.js';
+import { openStudio, warmUp } from './studio.js';
 import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS, presetBlocks, sizePlanner, pageRange, eventsSheet } from './planner.js';
 import { maskOf } from './engine.js';
 import { grainOver } from './textures.js';
@@ -251,6 +251,7 @@ async function pageFace(page, width) {
   return face;
 }
 async function home() {
+  warmUp();
   const pages = await store.pages(), n = pages.length;
   if (pos == null) { const saved = sessionStorage.getItem(posKey()); pos = saved == null ? (n ? n : 0) : +saved; }
   pos = clamp(pos, 0, n + 1);
@@ -363,7 +364,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 29, mb: 46 };
+const APK = { file: 'download/Smudge.apk', version: 33, mb: 46 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),

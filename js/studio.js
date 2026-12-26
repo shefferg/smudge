@@ -399,3 +399,15 @@ export async function openStudio(root, page, { onExit }) {
   if (!lesson) guide('studio', [['.layers', 'כל לשונית היא שכבה: רקע, טקסטורה, קולאז׳, סימנים ומילים. עובדים על שכבה אחת בכל פעם.'], ['.tools', 'בוחרים כלי, ומציירים באצבע ישר על העמוד.'], ['.pick-card', 'משהו לא יצא טוב? בוחרים כאן, נוגעים בפרט בעמוד, ואז מגדילים, מזיזים, מעלים מעל אחרים או מוחקים.'], ['.tin-row', 'כאן בוחרים צבע. הכפתור שלידו מחליף פלטה.'], ['.bb-undo', 'טעות? ביטול מחזיר צעד אחד אחורה.'], ['.bar-back', 'העמוד נשמר לבד. מכאן חוזרים ליומן.']]);
   return { eng, flush: () => { clearTimeout(timer); return save(); }, destroy: async () => { ro.disconnect(); clearTimeout(timer); clearTimeout(roomTimer); await save(); } };
 }
+
+// The paints, textures and tool pictures take a moment to make. They are made ahead, one at a time, while the book lies open and nothing else happens.
+let warmed = false;
+export function warmUp() {
+  if (warmed) return; warmed = true;
+  const idle = window.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 4000 }) : (fn) => setTimeout(fn, 250);
+  setTimeout(async () => {
+    const color = PALETTES[(await store.meta('palette')) || 0].colors[0], ids = [0, 3].flatMap((k) => KINDS[k].tools).filter((id) => id !== 'pick');
+    const step = () => { const id = ids.shift(); if (!id) return; if (!document.querySelector('.studio')) toolPicture(id, color); idle(step); };
+    idle(step);
+  }, 1200);
+}
