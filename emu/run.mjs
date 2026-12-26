@@ -1,7 +1,7 @@
 import { _android as android } from 'playwright';
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
-const O = '/tmp/out/', sh = (c) => execSync('adb ' + c, { maxBuffer: 5e7 }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const O = '/tmp/out/', sh = (c) => execSync('adb ' + c, { maxBuffer: 5e7, timeout: 30000 }), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const [device] = await android.devices(); const wv = await device.webView({ pkg: 'com.pagebypage.smudge' }); const g = await wv.page(); g.setDefaultTimeout(9000);
 g.on('pageerror', (e) => console.log('PAGE ERROR', e.message)); g.on('console', (m) => m.type() === 'error' && console.log('CONSOLE', m.text()));
 let n = 1; const shot = (name) => { n++; fs.writeFileSync(`${O}${String(n).padStart(2, '0')}-${name}.png`, sh('exec-out screencap -p')); };

@@ -8,13 +8,14 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, profile: pixel_6 }
-          - { api: 35, profile: pixel_7 }
+          - { api: 35, profile: pixel_6, gpu: swiftshader_indirect }
+          - { api: 35, profile: pixel_6, gpu: swangle_indirect }
+          - { api: 36, profile: pixel_6, gpu: swiftshader_indirect }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,8 +33,10 @@ jobs:
           cores: 4
           ram-size: 4096M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back none
           script: bash /tmp/t/run.sh "$GITHUB_WORKSPACE/download/Smudge.apk"
       - if: always()
+        run: sudo dmesg | tail -40 > /tmp/out/dmesg.txt; free -m >> /tmp/out/dmesg.txt
+      - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: "emulator-${{ matrix.api }}", path: /tmp/out }
+        with: { name: "emulator-${{ matrix.api }}-${{ matrix.gpu }}", path: /tmp/out }

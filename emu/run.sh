@@ -13,7 +13,7 @@ until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2
 for i in $(seq 1 60); do adb shell cmd package resolve-activity --brief $P 2>/dev/null | grep -q MainActivity && break; sleep 3; done; sleep 40
 fi
 adb shell input keyevent 82; adb shell getprop persist.sys.locale; adb shell settings put global hide_error_dialogs 1
-adb logcat -c
+adb logcat -c; (adb logcat -v time > $O/full.txt) &
 adb shell am start -W -n $P/.MainActivity | tee $O/launch.txt
 for i in 1 2 3 4 5 6; do adb exec-out screencap -p > $O/01-start-$i.png; sleep 1; done; sleep 4
 (adb shell screenrecord --size 540x1200 --bit-rate 3000000 --time-limit 170 /sdcard/r.mp4) &
