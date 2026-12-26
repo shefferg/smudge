@@ -5,7 +5,7 @@ on:
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,24 +17,12 @@ jobs:
           cd /tmp/dd/Build/Products/Debug-iphonesimulator && ditto -c -k --keepParent App.app /tmp/App.app.zip
       - uses: actions/upload-artifact@v4
         with: { name: smudge-ios-simulator-app, path: /tmp/App.app.zip }
-  run:
-    needs: build
-    runs-on: macos-26
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { id: iphone, like: 'iPhone 17 Pro|iPhone 16 Pro|iPhone 17|iPhone 16', lang: he, region: he_IL }
-          - { id: ipad, like: 'iPad Pro 13|iPad Air 13|iPad Pro|iPad', lang: en, region: en_US }
-    steps:
-      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: actions/download-artifact@v4
-        with: { name: smudge-ios-simulator-app, path: /tmp }
       - run: curl -fsSL "https://get.maestro.mobile.dev" | bash; echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-      - run: bash ios-test/run.sh '${{ matrix.like }}' ${{ matrix.lang }} ${{ matrix.region }}
+      - run: bash ios-test/run.sh iphone 'iPhone 17 Pro|iPhone 16 Pro|iPhone 17|iPhone 16' he he_IL
+      - run: bash ios-test/run.sh ipad 'iPad Pro 13|iPad Air 13|iPad Pro|iPad' en en_US
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'ios-${{ matrix.id }}', path: /tmp/out }
+        with: { name: ios-results, path: /tmp/out, include-hidden-files: true }

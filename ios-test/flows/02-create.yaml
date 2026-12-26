@@ -2,6 +2,9 @@ appId: com.pagebypage.smudge
 ---
 - tapOn:
     text: ".*@ART@.*"
+- takeScreenshot: 05-paper
+- tapOn:
+    text: ".*@PLAIN@.*"
 - waitForAnimationToEnd:
     timeout: 5000
 - waitForAnimationToEnd:

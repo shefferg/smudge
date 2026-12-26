@@ -15,6 +15,8 @@ appId: com.pagebypage.smudge
     timeout: 30000
 - tapOn:
     text: ".*@WEEK@.*"
+- tapOn:
+    text: ".*@OPENWEEK@.*"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 11-week
