@@ -2,13 +2,15 @@ appId: com.pagebypage.smudge
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: ".*@NEW@.*"
+    visible: "@START@"
     timeout: 60000
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: 01-shelf
+- takeScreenshot: 01-welcome
 - tapOn:
-    text: ".*@NEW@.*"
+    text: "@START@"
+- waitForAnimationToEnd:
+    timeout: 3000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: 02-new
