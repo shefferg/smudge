@@ -48,7 +48,7 @@ function yearMap(y) {
   years.set(y, map); return map;
 }
 let sets;
-export async function holidaySets() { const j = store.journal(); if (!sets || sets.j !== j) { sets = (await store.jmeta('holidays')) || (getLang() === 'he' ? ['il'] : ['us']); sets.j = j; } return sets; }
+export async function holidaySets() { const j = store.journal(); if (!sets || sets.j !== j) { sets = (await store.jmeta('holidays')) || ({ he: ['il'], en: ['us'] }[getLang()] || ['christian']); sets.j = j; } return sets; }
 export async function setHolidaySets(list) { sets = [...list]; sets.j = store.journal(); await store.setJmeta('holidays', [...list]); }
 // The holidays of one day, for the sets that are switched on.
 export function holidaysOn(y, m, d, on) { const names = []; for (const [set, name] of yearMap(y).get(`${m}-${d}`) || []) if (on.includes(set) && !names.includes(name)) names.push(name); return names; }

@@ -101,5 +101,5 @@ export function stepPicture(w, n, lang = 'he') {
   if (n === undefined && w.film) return `workshops/media/${w.id}.jpg`;
   if (n === undefined) n = w.steps.length - 1;
   if (w.steps[n].video) return w.steps[n].video.poster;
-  return `workshops/img/${w.id}-${n + 1}${n >= (w.words ?? 99) ? '-' + lang : ''}.jpg`;
+  return `workshops/img/${w.id}-${n + 1}${n >= (w.words ?? 99) ? (lang === 'he' ? '-he' : '-en') : ''}.jpg`;
 }

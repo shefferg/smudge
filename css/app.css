@@ -748,3 +748,4 @@ img { -webkit-user-drag: none; }
 @media (min-width: 900px) { .studio:has(.tray) .tray .acts { flex-wrap: wrap; overflow: visible; } }
 /* what shows in the moment before the app is ready */
 .boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--desk); font: 700 64px/1 var(--display); color: var(--black); }
+.pl-mcell { hyphens: auto; -webkit-hyphens: auto; }
