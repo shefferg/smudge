@@ -19,13 +19,14 @@ const frames = (fn) => g.evaluate(() => { window.__f = []; let l = performance.n
 
 await step('environment', () => g.evaluate(() => ({ ua: navigator.userAgent, lang: navigator.language, langs: navigator.languages, page: document.documentElement.lang, w: innerWidth, h: innerHeight, dpr: devicePixelRatio })));
 await step('touch calibration', async () => { await cal(); return M; });
-await step('tabs', async () => { for (const t of ['סדנאות', 'אודות']) { await tapEl(g.locator('.tab, .shelf-tabs button, .shelf-tabs a, [role=tab]').filter({ hasText: t })); await wait(700); shot('tab-' + (t === 'אודות' ? 'about' : 'workshops')); } });
+await step('tabs', async () => { for (const t of ['סדנאות', 'אודות']) { await tapEl(g.locator('.shelf-tab').filter({ hasText: t })); await wait(700); shot('tab-' + (t === 'אודות' ? 'about' : 'workshops')); } });
 await step('back button from a tab', async () => { sh('shell input keyevent 4'); await wait(900); return g.evaluate(() => location.hash); });
-await step('new journal', async () => { await tapEl(g.locator('.tab, .shelf-tabs button, .shelf-tabs a, [role=tab]').filter({ hasText: 'היומנים' })); await tapEl('.shelf-new'); await wait(600); shot('new-journal'); const chip = await g.locator('.sheet .chip.on').first().innerText(); await tapEl('.sheet .btn.primary'); await g.waitForSelector('.leaf.cover'); await wait(900); shot('cover'); return chip; });
-await step('close help bubbles', async () => { for (let i = 0; i < 6; i++) { const b = g.locator('.guide button, .bubble button, .tip button').first(); if (!(await b.count()) || !(await b.isVisible())) break; await tapEl(b); } });
-await step('open the journal', async () => { await tapEl('.leaf.cover'); await wait(1200); shot('choose-page'); });
+await step('new journal', async () => { await tapEl(g.locator('.shelf-tab').filter({ hasText: 'היומנים' })); await tapEl('.shelf-new'); await wait(600); shot('new-journal'); const chip = await g.locator('.sheet .chip.on').first().innerText(); await tapEl('.sheet .btn.primary'); await g.waitForSelector('.leaf.cover'); await wait(900); shot('cover'); return chip; });
+const skipGuide = async () => { const b = g.locator('.coach .link-btn'); if (await b.count() && await b.first().isVisible()) { shot('help'); await tapEl(b); return true; } return false; };
+await step('help bubble in the journal', skipGuide);
+await step('open the journal', async () => { await tapEl('.leaf.cover'); await wait(1200); shot('choose-page'); return skipGuide(); });
 await step('open a creation page', async () => { await tapEl('.next-btn.main'); await wait(500); await tapEl('.paper-opt'); const t = Date.now(); await g.waitForSelector('.page-canvas'); await wait(2500); shot('studio'); });
-await step('help bubbles in studio', async () => { let k = 0; for (let i = 0; i < 8; i++) { const b = g.locator('.guide button.primary, .guide .btn, .bubble .btn').first(); if (!(await b.count()) || !(await b.isVisible())) break; await tapEl(b); k++; } return k; });
+await step('help bubble in studio', skipGuide);
 await step('draw with a finger', async () => { const r = await frames(async () => { await swipe([0.15, 0.15], [0.85, 0.18], 900); await swipe([0.15, 0.24], [0.85, 0.27], 900); await swipe([0.15, 0.33], [0.85, 0.36], 900); }); shot('drawn'); return r; });
 await step('stamp', async () => { await tapEl('.layer.k1'); await tool('חותמת'); await tapAt(0.4, 0.5); shot('stamp'); });
 await step('sticker', async () => { await tapEl('.layer.k2'); await tool('מדבקות'); const p = g.locator('.picker[aria-label="מדבקות"]'); await p.evaluate((e) => (e.scrollLeft = -350)); await wait(700); const a = await p.evaluate((e) => e.scrollLeft); await tapEl(p.locator('.pick').nth(7)); shot('sticker'); await swipe([0.5, 0.5], [0.6, 0.55], 500); await tapEl('.piece-row .btn.primary'); return { before: a, after: await g.locator('.picker[aria-label="מדבקות"]').evaluate((e) => e.scrollLeft) }; });
