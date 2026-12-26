@@ -156,6 +156,7 @@ export async function openStudio(root, page, { onExit }) {
 
   // ---- tray ----
   const tray = h('div', { class: 'tray' });
+  const paperOf = { strip: 'w-dots', other: 'kraft' }; // washi and paper each remember their own last choice
   function setTool(id, quiet) {
     lastTool.set(eng.ids[eng.active], id);
     if (id.startsWith('text:')) {
@@ -163,6 +164,7 @@ export async function openStudio(root, page, { onExit }) {
       if (!quiet) ask('מה לכתוב?', { placeholder: 'מילה או משפט קצר', ok: 'להניח על העמוד' }).then((t) => { if (t) eng.placeText(t, textStyle); });
       return;
     }
+    if (id === 'washi') eng.paperId = paperOf.strip; else if (['torn', 'cut', 'punch'].includes(id)) eng.paperId = paperOf.other;
     eng.setTool(id); paintTray();
   }
   function pickPhoto(camera) {
@@ -312,7 +314,7 @@ export async function openStudio(root, page, { onExit }) {
       const slot = t.kind === 'strip' ? 'strip' : 'other', fam = PAPER_FAMILIES[paperFam[slot]], all = getPapers();
       rows.push(sec(t.kind === 'strip' ? 'איזה טייפ או נייר' : 'מאיזה נייר'),
         h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי נייר' }, ...PAPER_FAMILIES.map(([name], i) => h('button', { class: 'pick text' + (i === paperFam[slot] ? ' on' : ''), role: 'tab', 'aria-selected': String(i === paperFam[slot]), onclick: () => { paperFam[slot] = i; paintTray(); } }, name))),
-        h('div', { class: 'picker', 'aria-label': 'ניירות', 'data-set': slot + paperFam[slot] }, ...fam[1].map((id) => all.find((p) => p.id === id)).filter(Boolean).map((p) => h('button', { class: 'pick paper' + (eng.paperId === p.id ? ' on' : ''), 'aria-label': p.name, title: p.name, onclick: () => { eng.paperId = p.id; paintTray(); } }, pic('paper ' + p.id, () => p.url || (p.url = p.tile.toDataURL()))))));
+        h('div', { class: 'picker', 'aria-label': 'ניירות', 'data-set': slot + paperFam[slot] }, ...fam[1].map((id) => all.find((p) => p.id === id)).filter(Boolean).map((p) => h('button', { class: 'pick paper' + (eng.paperId === p.id ? ' on' : ''), 'aria-label': p.name, title: p.name, onclick: () => { eng.paperId = paperOf[slot] = p.id; paintTray(); } }, pic('paper ' + p.id, () => p.url || (p.url = p.tile.toDataURL()))))));
     }
     if (t.kind === 'sticker') {
       rows.push(sec('איזו מדבקה'), h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי מדבקות' }, ...STICKERS.map((cat, i) => h('button', { class: 'pick text' + (i === stickerCat ? ' on' : ''), role: 'tab', 'aria-selected': String(i === stickerCat), onclick: () => { stickerCat = i; paintTray(); } }, cat.name))),
@@ -373,7 +375,7 @@ export async function openStudio(root, page, { onExit }) {
     if ('stencil' in s) eng.setStencil(s.stencil);
     if (s.color) eng.color = s.color;
     if (s.stamp) eng.stampId = s.stamp;
-    if (s.paper) eng.paperId = s.paper;
+    if (s.paper) eng.paperId = paperOf[s.tool === 'washi' ? 'strip' : 'other'] = s.paper;
     if ('ruler' in s) eng.ruler = s.ruler;
     if ('tape' in s) eng.setTape(s.tape);
     paintLayers(); paintTray();

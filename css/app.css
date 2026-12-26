@@ -148,8 +148,8 @@ p { margin: 0; }
 .tools, .picker { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 3px; }
 .tools::-webkit-scrollbar, .picker::-webkit-scrollbar { display: none; }
 /* each tool lies on a paper test card, next to the mark it makes */
-.tool { flex: none; width: 108px; display: flex; flex-direction: column; gap: 4px; }
-.tool-card { position: relative; display: block; aspect-ratio: 180 / 84; background: #FFFEFB; border-radius: 2px; overflow: hidden; box-shadow: 0 1px 2px rgba(30, 26, 20, .3), 0 0 0 .5px rgba(30, 26, 20, .12); }
+.tool { flex: none; width: 108px; display: flex; flex-direction: column; align-items: stretch; gap: 4px; } /* said outright: older Android browsers do not stretch what is inside a button */
+.tool-card { position: relative; display: block; width: 100%; aspect-ratio: 180 / 84; background: #FFFEFB; border-radius: 2px; overflow: hidden; box-shadow: 0 1px 2px rgba(30, 26, 20, .3), 0 0 0 .5px rgba(30, 26, 20, .12); }
 .tool-card img { display: block; width: 100%; height: 100%; }
 .tool.on .tool-card { box-shadow: 0 0 0 2.5px var(--black), 0 5px 10px rgba(30, 26, 20, .3); }
 .tool-name { font-size: 12.5px; font-weight: 600; line-height: 1.15; color: #4A453F; padding: 0 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -746,3 +746,6 @@ img { -webkit-user-drag: none; }
 .pl-ybox > .pl-boxhead { flex: none; } /* never squeezed by the rows under it */
 .studio:has(.tray) .tray .acts { flex-wrap: nowrap; }
 @media (min-width: 900px) { .studio:has(.tray) .tray .acts { flex-wrap: wrap; overflow: visible; } }
+.pick-card svg { width: 44%; height: 74%; }
+/* what shows in the moment before the app is ready */
+.boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--desk); font: 700 64px/1 var(--display); color: var(--black); }

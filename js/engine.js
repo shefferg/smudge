@@ -616,7 +616,11 @@ export class Engine {
   }
   // Put it back as it was; a new one is simply not glued.
   cancelPiece() { const p = this._down1(); if (!p) return; if (!p.fresh) this._restore(p.before); else if (p.layer < this.layers.length) this._lay(p.layer); this.render(); }
-  removePiece() { const p = this._down1(); if (!p) return; if (p.fresh) { this._lay(p.layer); return; } this._step(p.before); for (const k of p.before.keys()) { const i = this.ids.indexOf(k); this._lay(i); this._changed(i); } }
+  // What was changed while it was in hand stays a step of its own, so undoing the delete brings it back just as it was seen last.
+  removePiece() {
+    const p = this.piece; if (!p) return; if (p.fresh) { this._down1(); this._lay(p.layer); return; }
+    this.glue(); this._before(p.layer); this.items[p.layer].splice(p.at, 1); this._lay(p.layer); this._changed(p.layer);
+  }
   twinPiece() { const p = this.piece; if (!p) return; const o = bare(p); this.glue(); this.piece = { ...o, x: clamp(o.x + 50, 0, W), y: clamp(o.y + 50, 0, H), layer: p.layer, at: p.at + 1, fresh: true, before: new Map() }; this._lay(p.layer); this.onpiece(this.piece); }
   words() { return this.items.flat().filter((o) => o.word).map((o) => o.word); }
 
