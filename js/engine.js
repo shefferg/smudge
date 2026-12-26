@@ -304,13 +304,16 @@ export class Engine {
   // ---- pointer ----
   _pt(e) { const r = this.input.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
   _down(e) {
+    // With an Apple Pencil or another pen, a palm resting on the screen while writing draws nothing.
+    if (e.pointerType === 'pen') this._penAt = performance.now();
+    else if (e.pointerType === 'touch' && this._penAt && performance.now() - this._penAt < 1500) return;
     if (this._pid != null) return; this._pid = e.pointerId; this.input.setPointerCapture(e.pointerId); e.preventDefault();
     const p = this._pt(e), t = this.tool;
     if (this.piece) { this._drag = { dx: p.x - this.piece.x, dy: p.y - this.piece.y }; return; }
     if (t.kind === 'brush') {
       this.bx.clearRect(0, 0, W, H);
       const a = this.ruler ? this._dot(p) : p;
-      this.stroke = { last: a, sm: a, st: [t.init(), t.init()], moved: false, ox: Math.floor(rnd(512)), oy: Math.floor(rnd(512)), box: { x0: a.x, y0: a.y, x1: a.x, y1: a.y } };
+      this.stroke = { last: a, sm: a, st: [t.init(), t.init()], moved: false, ox: Math.floor(rnd(512)), oy: Math.floor(rnd(512)), box: { x0: a.x, y0: a.y, x1: a.x, y1: a.y }, pr: this._press(e, null) };
       if (this.ruler) { this.stroke.a = a; this.stroke.b = a; } // with the ruler the line waits, and is drawn in one go when the finger lifts
     } else if (t.kind === 'erase') {
       this._snapshot(this.active); this.stroke = { last: p, erase: true }; this._erase(p, p);
@@ -330,8 +333,10 @@ export class Engine {
   _move(e) {
     if (e.pointerId !== this._pid) return; e.preventDefault();
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    if (e.pointerType === 'pen') this._penAt = performance.now();
     for (const ev of evs.length ? evs : [e]) {
       const p = this._pt(ev);
+      if (this.stroke && this.stroke.pr != null) this.stroke.pr = this._press(ev, this.stroke.pr);
       if (this._drag && this.piece) { this.piece.x = p.x - this._drag.dx; this.piece.y = p.y - this._drag.dy; continue; }
       if (this.stroke && this.stroke.erase) { this._erase(this.stroke.last, p); this.stroke.last = p; continue; }
       if (this.stroke && this.stroke.a) { this.stroke.b = this._rule(this.stroke.a, p); continue; }
@@ -378,8 +383,15 @@ export class Engine {
     const len = dist(a, p), ang = Math.atan2(p.y - a.y, p.x - a.x), near = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
     return Math.abs(ang - near) < 0.06 ? { x: a.x + Math.cos(near) * len, y: a.y + Math.sin(near) * len } : p;
   }
+  // How hard a pen presses, smoothed so the line swells and thins gently. A finger has no pressure: null, and the line keeps its size.
+  _press(ev, was) {
+    if (ev.pointerType !== 'pen' || !(ev.pressure > 0)) return was;
+    return was == null ? ev.pressure : lerp(was, ev.pressure, 0.3);
+  }
   _seg(a, b) {
-    const t = this.tool, e = { color: t.fixed || this.color, w: this.size() }, s = this.stroke, bb = s.box;
+    const t = this.tool, s = this.stroke, bb = s.box;
+    const w = this.size() * (s.pr == null || s.a ? 1 : clamp(0.35 + 1.3 * s.pr, 0.3, 1.7)); // a light touch about a third, a firm one up to almost double
+    const e = { color: t.fixed || this.color, w };
     bb.x0 = Math.min(bb.x0, a.x, b.x); bb.y0 = Math.min(bb.y0, a.y, b.y); bb.x1 = Math.max(bb.x1, a.x, b.x); bb.y1 = Math.max(bb.y1, a.y, b.y);
     t.seg(this.bx, a, b, s.st[0], e);
     if (this.sym) t.seg(this.bx, { x: W - a.x, y: a.y }, { x: W - b.x, y: b.y }, s.st[1], e);

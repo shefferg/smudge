@@ -694,3 +694,36 @@ video.ws-pic { background: #1E1D1C; object-fit: contain; }
 .apk .btn { gap: 8px; }
 .apk small { font-size: 13.5px; line-height: 1.4; }
 @media (max-height: 480px) { .about-tab { gap: 4px; font-size: 14px; line-height: 1.3; } .about-tab > .wordmark { display: none; } .about-tab .btn { min-height: 38px; } .apk { margin: 0; gap: 2px; } .apk small, .about-tab .muted { font-size: 12px; line-height: 1.25; } .about-tab { max-width: 46em; } }
+
+/* ---------- feeling like a phone app, not a web page ---------- */
+/* Words on buttons and pages are not picked up by a long press, and a long press on a picture or a link opens no menu; what is typed stays selectable. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img { -webkit-user-drag: none; }
+/* A button answers the finger at once: it dims while pressed, as buttons do in phone apps. */
+:is(.btn, .bar-btn, .bar-back, .icon-btn, .link-btn, .chip, .turn-btn, .next-btn, .shelf-tab, .ws-card, .shelf-book, .fab):active:not(:disabled) { opacity: .55; transition: opacity 0s; }
+:is(.btn, .bar-btn, .bar-back, .icon-btn, .link-btn, .chip, .turn-btn, .next-btn, .shelf-tab, .ws-card, .shelf-book, .fab) { transition: opacity .18s; }
+/* Sheets rise from the bottom, and can be pulled back down by their top edge. */
+.sheet { animation: sheet-up .28s cubic-bezier(.2, .8, .2, 1); transition: transform .18s ease-out; }
+.sheet-back { animation: sheet-dim .28s ease-out; }
+.sheet-grip, .sheet-head { touch-action: none; }
+.sheet-grip { margin-top: 2px; margin-bottom: 8px; }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-dim { from { background: rgba(30, 29, 28, 0); } }
+@media (prefers-reduced-motion: reduce) { .sheet, .sheet-back { animation: none; } }
+
+/* The shelf's tabs: on a tablet or a computer they stay divider tabs at the top. On a phone they are the tab bar at the bottom of the screen,
+   with a picture over each name, where a thumb reaches them, as in the other apps on the phone. */
+.shelf-tab .ico { display: none; }
+@media (max-width: 699px), (max-height: 500px) and (max-width: 999px) {
+  .shelf.desk { padding-bottom: 0; }
+  .shelf .shelf-tabs { order: 3; width: 100%; max-width: none; margin: 10px 0 0; padding: 4px 6px max(4px, env(safe-area-inset-bottom)); gap: 0;
+    background: rgba(251, 247, 241, .94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid rgba(30, 26, 20, .14); }
+  .shelf .shelf-tab { flex: 1 1 0; flex-direction: column; gap: 2px; min-height: 52px; padding: 4px 2px 2px; border-radius: 0; background: none; box-shadow: none;
+    font-family: var(--ui); font-size: 11.5px; font-weight: 600; color: var(--muted); }
+  .shelf .shelf-tab .ico { display: inline-flex; }
+  .shelf .shelf-tab.on { color: var(--black); }
+  .shelf .shelf-tab.on .ico svg { stroke-width: 2.4; }
+  .shelf .shelf-panel { border-radius: 14px; }
+}
+@media (max-height: 500px) and (max-width: 999px) { .shelf .shelf-tab { min-height: 44px; flex-direction: row; gap: 6px; font-size: 13px; } .shelf .shelf-tab .ico svg { width: 22px; height: 22px; } }

@@ -1,5 +1,6 @@
 // Tiny DOM helpers and the shared bottom sheet.
 import { tr } from './i18n.js';
+import { haptic } from './native.js';
 const SPOKEN = new Set(['aria-label', 'title', 'placeholder', 'alt']);
 // What the user wrote is shown as it is: raw('...') keeps a text out of the translation below.
 export const raw = (text) => document.createTextNode(text ?? '');
@@ -36,9 +37,24 @@ export function sheet(title, body, { onClose } = {}) {
     h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'icon-btn', 'aria-label': 'סגירה', onclick: close }, svg('M6 6l12 12M18 6L6 18'))),
     body);
   const back = h('div', { class: 'sheet-back', onclick: (e) => { if (e.target === back) close(); } }, box);
+  dragDown(box, close);
   overlay().replaceChildren(back);
   overlay().classList.add('open');
   return close;
+}
+// A sheet follows the finger down from its top edge, and closes when let go far enough down, as sheets do on phones.
+function dragDown(box, close) {
+  let y0 = null, dy = 0, pid = null;
+  box.addEventListener('pointerdown', (e) => {
+    const top = e.target.closest('.sheet-grip, .sheet-head'); if (!top || e.target.closest('button, input, a')) return;
+    y0 = e.clientY; dy = 0; pid = e.pointerId; box.setPointerCapture(pid); box.style.transition = 'none';
+  });
+  box.addEventListener('pointermove', (e) => { if (e.pointerId !== pid) return; dy = Math.max(0, e.clientY - y0); box.style.transform = `translateY(${dy}px)`; });
+  const end = (e) => {
+    if (e.pointerId !== pid) return; pid = null; box.style.transition = '';
+    if (dy > Math.min(140, box.offsetHeight * 0.3)) { box.style.transform = 'translateY(100%)'; setTimeout(close, 160); } else box.style.transform = '';
+  };
+  box.addEventListener('pointerup', end); box.addEventListener('pointercancel', end);
 }
 export function ask(title, { value = '', placeholder = '', ok = 'אישור', multiline = false } = {}) {
   return new Promise((res) => {
@@ -53,6 +69,7 @@ export function ask(title, { value = '', placeholder = '', ok = 'אישור', mu
   });
 }
 export function confirmSheet(title, text, okLabel = 'אישור') {
+  haptic('warn'); // every question here is about deleting something
   return new Promise((res) => {
     let done = false;
     const finish = (v) => { if (done) return; done = true; closeSheet(); res(v); };

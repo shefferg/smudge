@@ -1,5 +1,5 @@
 // Smudge: the notebook (home), journal pages, and the way into the creation page.
-import { isApp } from './native.js';
+import { isApp, haptic, onBackButton } from './native.js';
 import { h, raw, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
 import { store, uid, isCover } from './store.js';
 import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n.js';
@@ -277,7 +277,7 @@ async function home() {
     const my = ++seq; sessionStorage.setItem(posKey(), pos);
     const el = await leafFor(pos); if (my !== seq) return;
     for (const k of [...slot.children]) if (k !== cur) k.remove(); // whatever was still turning is done
-    const old = cur; cur = el;
+    const old = cur; cur = el; if (old && dir) haptic();
     if (old) { old.classList.remove('turn-in'); old.style.transition = ''; }
     if (old && dir > 0) { slot.prepend(el); old.classList.add('turn-out'); old.addEventListener('animationend', () => old.remove(), { once: true }); }
     else if (old && dir < 0) { old.style.transform = ''; el.classList.add('turn-in'); slot.append(el); el.addEventListener('animationend', () => { old.remove(); el.classList.remove('turn-in'); }, { once: true }); }
@@ -586,7 +586,9 @@ async function shelf() {
   app.replaceChildren(h('main', { class: 'desk shelf' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
       h('span', { class: 'head-actions' }, list.length ? h('button', { class: 'bar-btn', onclick: () => searchSheet(null) }, svg(GLASS, 20), 'חיפוש') : null)),
-    h('nav', { class: 'shelf-tabs' }, ...SHELF_TABS.map((t) => h('a', { class: 'shelf-tab' + (t === tab ? ' on' : ''), href: t.hash, 'aria-current': t === tab ? 'page' : null }, t.name))),
+    // On a phone these are the tab bar at the bottom of the screen; switching tabs is not a step to go back to.
+    h('nav', { class: 'shelf-tabs' }, ...SHELF_TABS.map((t) => h('a', { class: 'shelf-tab' + (t === tab ? ' on' : ''), href: t.hash, 'aria-current': t === tab ? 'page' : null,
+      onclick: (e) => { e.preventDefault(); if (t === tab) return; haptic(); location.replace(t.hash); } }, svg(t.icon, 26), h('span', { class: 'tab-name' }, t.name)))),
     h('section', { class: 'shelf-panel' }, ...body)));
   if (tab.id === 'journals') {
     const fresh = h('button', { class: 'shelf-new', onclick: () => newJournalSheet(list) }, svg('M12 5v14M5 12h14', 30), h('b', {}, 'יומן חדש'));
@@ -597,7 +599,10 @@ async function shelf() {
       h('span', { class: 'ws-text' }, h('b', {}, w.title), h('small', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length }))))), () => 74);
   }
 }
-const SHELF_TABS = [{ id: 'journals', hash: '#/shelf', name: 'היומנים שלי', at: 0 }, { id: 'workshops', hash: '#/workshops', name: 'סדנאות', at: 0 }, { id: 'about', hash: '#/about', name: 'אודות', at: 0 }];
+const SHELF_TABS = [
+  { id: 'journals', hash: '#/shelf', name: 'היומנים שלי', at: 0, icon: 'M5 4h4v16H5zM10 4h4v16h-4zM15.5 6.5l3.6-1 3 13.6-3.6 1z' },
+  { id: 'workshops', hash: '#/workshops', name: 'סדנאות', at: 0, icon: 'M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z' },
+  { id: 'about', hash: '#/about', name: 'אודות', at: 0, icon: 'M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z' }];
 // Cards laid out to fill the area without going over it. `under`: the height of the writing under a card.
 // `last`: a card that closes every leaf. tab.at remembers the first card shown, so a resize or a return keeps the place.
 function leafed(tab, area, nav, cards, under, last) {
@@ -616,7 +621,7 @@ function leafed(tab, area, nav, cards, under, last) {
     const per = Math.max(1, best.room - extra), leaves = Math.max(1, Math.ceil(cards.length / per)), leaf = Math.min(leaves - 1, Math.floor(tab.at / per));
     area.style.gridTemplateColumns = `repeat(${best.cols}, ${best.size + side}px)`; area.style.setProperty('--card', best.size + 'px'); area.style.gap = gap + 'px';
     area.replaceChildren(...cards.slice(leaf * per, (leaf + 1) * per), ...(last ? [last] : []));
-    const go = (d) => { const to = leaf + d; if (to < 0 || to >= leaves) return; tab.at = to * per; lay(); };
+    const go = (d) => { const to = leaf + d; if (to < 0 || to >= leaves) return; haptic(); tab.at = to * per; lay(); };
     area.turn = go;
     nav.hidden = leaves < 2;
     nav.replaceChildren(
@@ -753,6 +758,15 @@ async function route() {
 for (const ev of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 window.addEventListener('hashchange', route);
+// Android's back button: a sheet closes first; on the shelf a tab other than the first goes back to it, and the first puts the app away.
+onBackButton(() => {
+  if (document.getElementById('overlay').classList.contains('open')) { closeSheet(); return true; }
+  const tab = SHELF_TABS.find((t) => t.hash === location.hash);
+  if (tab && tab.id !== 'journals') { location.replace('#/shelf'); return true; }
+  if (!location.hash || (tab && tab.id === 'journals')) return 'leave';
+  if (location.hash === '#/') { location.replace('#/shelf'); return true; }
+  return false;
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && current.flush) current.flush(); });
 route();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !isApp) { // an app has its files with it and updates through the store
