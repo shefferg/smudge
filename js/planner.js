@@ -2,6 +2,7 @@
 // the page art, so the text stays searchable and editable.
 import { h, raw, sheet, closeSheet, ask, svg, toast } from './ui.js';
 import { tr, dayMonth, isRtl } from './i18n.js';
+import { wheelSheet } from './wheel.js';
 import { store } from './store.js';
 import { PALETTES, INK, getPapers, PAPER_FAMILIES } from './assets.js';
 import { panPicture } from './toolart.js';
@@ -32,7 +33,7 @@ export function newPlanner(kind, today = new Date(), opts = {}) {
   if (kind === 'day') return { date: iso(today), items: [] };
   if (kind === 'week') {
     const start = addDays(today, -today.getDay()); // the week starts on Sunday
-    return { start: iso(start), days: Array.from({ length: 6 }, () => []), habits: [{ name: tr('מים'), on: [0, 0, 0, 0, 0, 0, 0] }, { name: tr('יצירה'), on: [0, 0, 0, 0, 0, 0, 0] }], carry: false };
+    return { start: iso(start), days: Array.from({ length: 6 }, () => []), habits: [{ name: tr('קריאה'), on: [0, 0, 0, 0, 0, 0, 0] }, { name: tr('יצירה'), on: [0, 0, 0, 0, 0, 0, 0] }], carry: false };
   }
   if (kind === 'month') return { y: opts.y ?? today.getFullYear(), m: opts.m ?? today.getMonth(), cells: {} };
   if (kind === 'year') { // six months on a page, from the month that was picked
@@ -40,7 +41,7 @@ export function newPlanner(kind, today = new Date(), opts = {}) {
     return { months: Array.from({ length: 6 }, (_, i) => { const d = new Date(y, m + i, 1); return { y: d.getFullYear(), m: d.getMonth(), items: [] }; }) };
   }
   if (kind === 'ytrack') return { y: opts.y ?? today.getFullYear(), title: opts.title || tr('מעקב שנתי'), legend: opts.legend || [{ name: tr('כן'), c: '#2B9690' }], pen: 0, cells: {} };
-  if (kind === 'habits') return { y: opts.y ?? today.getFullYear(), m: opts.m ?? today.getMonth(), habits: ['מים', 'תנועה', 'יצירה'].map((name) => ({ name: tr(name), on: {} })) };
+  if (kind === 'habits') return { y: opts.y ?? today.getFullYear(), m: opts.m ?? today.getMonth(), habits: ['קריאה', 'יצירה', 'זמן בחוץ'].map((name) => ({ name: tr(name), on: {} })) };
   return { title: opts.title || tr('רשימה חדשה'), def: opts.def || 'p', items: [] }; // a list starts with plain lines
 }
 // The words on the page's title strip: the page's own title if it was given one, otherwise what the kind of page calls for.
@@ -198,7 +199,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     const sec = (label, ...extra) => h('div', { class: 'drawer-sec' }, h('b', {}, label), ...extra);
     const slider = (label, min, max, step, value, on) => h('label', { class: 'slider' }, label, h('input', { type: 'range', class: 'even', min, max, step, value, 'aria-label': label, oninput: (e) => on(Number(e.target.value)) }));
     const tin = (current, pick, lead) => { const cols = [...PALETTES[palette].colors, INK, '#FFFDF9'];
-      return h('div', { class: 'tin-row' }, h('div', { class: 'tin' }, lead || null, ...cols.map((c) => h('button', { class: 'pan' + (current === c ? ' on' : ''), 'aria-label': tr('צבע {c}', { c }), 'aria-pressed': String(current === c), style: { backgroundImage: `url(${panPicture(c)})` }, onclick: () => pick(c) }))),
+      return h('div', { class: 'tin-row' }, h('div', { class: 'tin' }, lead || null, ...cols.map((c) => h('button', { class: 'pan' + (current === c ? ' on' : ''), 'aria-label': tr('צבע {c}', { c }), 'aria-pressed': String(current === c), style: { backgroundImage: `url(${panPicture(c)})` }, onclick: () => pick(c) })), h('button', { class: 'pan mix' + (current && !cols.includes(current) ? ' on' : ''), 'aria-label': 'גלגל הצבעים', title: 'גלגל הצבעים', onclick: () => wheelSheet(current, (c) => { pick(c); titleSheet(); }, titleSheet) }, h('i', { class: 'mix-wheel' }))),
         h('button', { class: 'palette-btn', onclick: () => { palette = (palette + 1) % PALETTES.length; store.setMeta('palette', palette); paint(); } }, svg('M7 7h11l-3-3M17 17H6l3 3', 16), 'פלטה אחרת')); };
     function paint() {
       const st = titleStyle(d), solid = MATERIAL_SHAPES.includes(st.shape), all = getPapers();
@@ -262,7 +263,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
           h(readonly ? 'span' : 'button', { class: 'yg-name', onclick: readonly ? null : async () => { const v = await ask('מה הצבע הזה מסמן?', { value: lg.name, placeholder: 'ריק מוחק את הצבע', ok: 'שמירה' }); if (v === null) return;
             if (v) lg.name = v; else if (d.legend.length > 1) { d.legend.splice(i, 1); for (const k of Object.keys(d.cells)) { if (d.cells[k] === i) delete d.cells[k]; else if (d.cells[k] > i) d.cells[k]--; } d.pen = 0; } changed(); } }, lg.name));
           row.style.setProperty('--c', lg.c); return row; }),
-        readonly || d.legend.length >= 7 ? null : h('button', { class: 'yg-add', onclick: async () => { const v = await ask('צבע חדש: מה הוא מסמן?', { placeholder: 'למשל: כאב ראש', ok: 'הוספה' }); if (!v) return; const used = d.legend.map((l) => l.c); d.legend.push({ name: v, c: TRACK_COLORS.find((c) => !used.includes(c)) || TRACK_COLORS[0] }); d.pen = d.legend.length - 1; changed(); } }, '+ צבע'));
+        readonly || d.legend.length >= 7 ? null : h('button', { class: 'yg-add', onclick: async () => { const v = await ask('צבע חדש: מה הוא מסמן?', { placeholder: 'למשל: יום בטבע', ok: 'הוספה' }); if (!v) return; const used = d.legend.map((l) => l.c); d.legend.push({ name: v, c: TRACK_COLORS.find((c) => !used.includes(c)) || TRACK_COLORS[0] }); d.pen = d.legend.length - 1; changed(); } }, '+ צבע'));
       return h('div', { class: 'pl-ygrid' }, h('div', { class: 'yg' }, ...cells), legend);
     },
     htrack() { // a month of habits: the days run down two columns, one square a day for each habit

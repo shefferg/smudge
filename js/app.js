@@ -1,5 +1,7 @@
 // Smudge: the notebook (home), journal pages, and the way into the creation page.
 import { isApp, haptic, onBackButton, platform, saveFile } from './native.js';
+import { isLocked, unlock, relock, lockSheet, LOCK } from './lock.js';
+import { welcomeView, firstTime } from './welcome.js';
 import { sync } from './sync.js';
 import { clouds, cloudOf, takeAnswer } from './clouds.js';
 import { makeBackup, readBackup, restoreBackup, twinOf, tidy } from './backup.js';
@@ -98,11 +100,11 @@ async function daySheet() {
 function ytrackSheet() {
   const now = new Date(), years = [now.getFullYear(), now.getFullYear() + 1]; let year = now.getMonth() >= 10 ? years[1] : years[0];
   const READY = [
-    ['מעקב מחזור', [{ name: 'מחזור', c: '#D83A6E' }, { name: 'קל', c: '#F4B6C6' }]],
-    ['מעקב מצב רוח', [{ name: 'ממש טוב', c: '#2B9690' }, { name: 'טוב', c: '#35B8B0' }, { name: 'בסדר', c: '#26356B' }, { name: 'לא משהו', c: '#9C8CC8' }, { name: 'רע', c: '#9C958B' }]],
-    ['מעקב שינה', [{ name: 'ישנתי טוב', c: '#26356B' }, { name: 'ככה ככה', c: '#9C8CC8' }, { name: 'לילה קשה', c: '#9C958B' }]],
+    ['כן או חלקית', [{ name: 'כן', c: '#2B9690' }, { name: 'חלקית', c: '#F4B6C6' }]],
+    ['איך היה היום', [{ name: 'מצוין', c: '#2B9690' }, { name: 'טוב', c: '#35B8B0' }, { name: 'רגיל', c: '#E9B04A' }, { name: 'ככה ככה', c: '#9C8CC8' }]],
+    ['זמן ליצירה', [{ name: 'ציור', c: '#D83A6E' }, { name: 'קולאז׳', c: '#E9B04A' }, { name: 'כתיבה', c: '#26356B' }, { name: 'קריאה', c: '#35B8B0' }]],
   ];
-  const chips = h('div', { class: 'chips' }), input = h('input', { class: 'field', placeholder: 'או משהו אחר, למשל: ימים בלי סוכר', maxlength: 30, enterkeyhint: 'done' });
+  const chips = h('div', { class: 'chips' }), input = h('input', { class: 'field', placeholder: 'או משהו אחר, למשל: ימים שקראתי בהם', maxlength: 30, enterkeyhint: 'done' });
   const paint = () => chips.replaceChildren(...years.map((y) => h('button', { type: 'button', class: 'chip' + (y === year ? ' on' : ''), 'aria-pressed': String(y === year), onclick: () => { year = y; paint(); } }, String(y))));
   const go = (title, legend) => { closeSheet(); createPage('ytrack', { y: year, title: tr(title), legend: legend && legend.map((l) => ({ ...l, name: tr(l.name) })) }); };
   paint();
@@ -367,7 +369,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 43, mb: 46 };
+const APK = { file: 'download/Smudge.apk', version: 45, mb: 12 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
@@ -468,7 +470,7 @@ async function pageView(id) {
     h('button', { class: 'btn', onclick: async () => { await store.setMeta('mylayout-' + page.kind, clone(page.data.blocks)); await store.setMeta('layout-' + page.kind, 'mine'); toast('נשמר. עמודים חדשים מהסוג הזה ייפתחו כך'); } }, 'לשמור כפריסה שלי'),
     h('button', { class: 'btn primary', onclick: () => arrange(false) }, 'סיום'));
   const fab = h('a', { class: 'fab', href: '#/s/' + id }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z'), 'ליצור על העמוד');
-  const fit = () => { const w = Math.min(stage.clientWidth - 16, 620); wrap.style.width = w + 'px'; wrap.style.height = Math.round(w * H / W) + 'px'; wrap.style.backgroundSize = `${w / 20}px ${w / 20}px`; wrap.style.backgroundPosition = `${w / 40}px ${w / 40}px`; sizePlanner(body, w); room(); };
+  const fit = () => { const w = Math.floor(Math.min(stage.clientWidth - 16, Math.max(620, Math.min(820, (innerHeight - 170) / 1.4)))); wrap.style.width = w + 'px'; wrap.style.height = Math.round(w * H / W) + 'px'; wrap.style.backgroundSize = `${w / 20}px ${w / 20}px`; wrap.style.backgroundPosition = `${w / 40}px ${w / 40}px`; sizePlanner(body, w); room(); };
   const ro = new ResizeObserver(fit);
   app.replaceChildren(h('div', { class: 'studio' },
     h('header', { class: 'bar' },
@@ -511,7 +513,7 @@ function textsOf(page) {
 const plain = (s) => s.toLowerCase().replace(/[\u0591-\u05C7]/g, ''); // without case and without vowel points
 // journal: the id of the journal the search starts in, or null for all of them.
 async function searchSheet(journal) {
-  const list = await store.journals(), pages = await store.allPages(), index = [];
+  const list = (await store.journals()).filter((j) => !isLocked(j)), pages = await store.allPages(), index = [];
   for (const j of list) {
     const order = (await store.jmeta('order', j.id)) || [];
     const mine = pages.filter((p) => !isCover(p) && (p.j || 'main') === j.id).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
@@ -574,18 +576,19 @@ async function shelf() {
     const cv = await getCover(j.id), art = await store.page(store.coverId(j.id)), n = await store.countPages(j.id);
     const lang = (LANGS.find((l) => l.id === j.lang) || LANGS[0]).name;
     return h('div', { class: 'shelf-item' },
-      h('button', { class: 'shelf-book', style: { backgroundColor: cv.color }, 'aria-label': tr('היומן {n}. נגיעה פותחת אותו', { n: j.name }), onclick: async () => { await enter(j); goBook(); } },
+      h('button', { class: 'shelf-book', style: { backgroundColor: cv.color }, 'aria-label': tr('היומן {n}. נגיעה פותחת אותו', { n: j.name }), onclick: async () => { if (!(await unlock(j, () => dropJournal(j)))) return; await enter(j); goBook(); } },
         art && art.thumb ? h('img', { class: 'cover-art', src: art.thumb, alt: '', draggable: 'false' }) : null,
         cv.band ? h('span', { class: 'elastic' }) : null,
-        cv.label ? h('span', { class: 'cover-label' }, h('b', {}, 'Smudge'), cv.name ? h('i', {}, cv.name) : null, cv.line ? h('small', {}, cv.line) : null) : null),
+        cv.label ? h('span', { class: 'cover-label' }, h('b', {}, 'Smudge'), cv.name ? h('i', {}, cv.name) : null, cv.line ? h('small', {}, cv.line) : null) : null,
+        j.lock ? h('span', { class: 'shelf-lock', title: 'נעול בסיסמה' }, svg(LOCK, 18)) : null),
       h('div', { class: 'shelf-meta' },
         h('span', {}, h('b', { dir: 'auto' }, raw(j.name)), h('small', {}, `${lang} · ${n === 0 ? tr('ריק') : n === 1 ? tr('עמוד אחד') : tr('{n} עמודים', { n })}`)),
-        h('button', { class: 'icon-btn shelf-more', title: 'אפשרויות', 'aria-label': tr('אפשרויות ליומן {n}', { n: j.name }), onclick: () => journalSheet(j, list) }, svg('M5 12h.01M12 12h.01M19 12h.01', 22, 'stroke-width="3"'))));
+        h('button', { class: 'icon-btn shelf-more', title: 'אפשרויות', 'aria-label': tr('אפשרויות ליומן {n}', { n: j.name }), onclick: async () => { if (await unlock(j, () => dropJournal(j))) journalSheet(j, list); } }, svg('M5 12h.01M12 12h.01M19 12h.01', 22, 'stroke-width="3"'))));
   }));
   // Three tabs, each of them one screen: what does not fit is on the next leaf, so nothing here scrolls.
   const tab = SHELF_TABS.find((t) => t.hash === location.hash) || SHELF_TABS[0];
   const area = h('div', { class: 'leafed' }), nav = h('div', { class: 'leafed-nav' });
-  const body = tab.id === 'about' ? [h('div', { class: 'about-tab' }, h('span', { class: 'wordmark' }, 'Smudge'), ...aboutLines(), apkBlock(), aboutLink())]
+  const body = tab.id === 'about' ? [h('div', { class: 'about-tab' }, h('span', { class: 'wordmark' }, 'Smudge'), ...aboutLines(), h('a', { class: 'btn', href: '#/welcome' }, 'הרעיון שמאחורי Smudge'), apkBlock(), aboutLink())]
     : [tab.id === 'journals' && !list.length ? h('p', { class: 'shelf-empty' }, 'עוד אין כאן יומן. פותחים אחד, ומתחילים.') : null, area, nav];
   app.replaceChildren(h('main', { class: 'desk shelf' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
@@ -652,7 +655,7 @@ async function workshopView(id) {
   const open = async (what) => {
     const all = await store.journals();
     if (what === 'journal' || !all.length) return newJournalSheet(all);
-    const go = async (j) => { closeSheet(); await enter(j); pos = (await store.pages()).length + 1; sessionStorage.setItem(posKey(), pos); ({ year: yearSheet, list: listSheet, art: paperSheet })[what](); };
+    const go = async (j) => { closeSheet(); if (!(await unlock(j))) return; await enter(j); pos = (await store.pages()).length + 1; sessionStorage.setItem(posKey(), pos); ({ year: yearSheet, list: listSheet, art: paperSheet })[what](); };
     if (all.length === 1) return go(all[0]);
     sheet('באיזה יומן?', h('div', { class: 'helpers' }, ...all.map((j) => h('button', { class: 'btn', dir: 'auto', onclick: () => go(j) }, j.name))));
   };
@@ -661,7 +664,7 @@ async function workshopView(id) {
     const all = await store.journals();
     if (!all.length) { toast('קודם פותחים יומן. הסדנה תחכה כאן.'); newJournalSheet(all); return; }
     const go = async (j) => {
-      closeSheet(); await enter(j);
+      closeSheet(); if (!(await unlock(j))) return; await enter(j);
       let page = { id: uid(), created: Date.now(), kind: 'art', paper: w.paper, title: tr(w.title), lesson: { id: w.id, step: 0 } };
       if (w.page === 'month') { // a month page of its own: this month, or the first one after it that the journal does not have yet
         const now = new Date(), have = (await store.pages()).filter((p) => p.kind === 'month').map((p) => p.data.y * 12 + p.data.m); let k = now.getFullYear() * 12 + now.getMonth(); while (have.includes(k)) k++;
@@ -715,16 +718,18 @@ function newJournalSheet(list, state) {
     h('button', { class: 'btn primary', type: 'submit' }, 'לפתוח את היומן'),
     list.length ? h('p', { class: 'muted' }, 'היומן הקודם נשאר על המדף, עם כל מה שיש בו.') : null), { onClose: () => { setLang(back); } });
 }
+async function dropJournal(j) {
+  if (!(await confirmSheet('למחוק את היומן?', tr((await store.meta('sync')) ? '{n} וכל העמודים שבו יימחקו מהמכשיר ומכל המכשירים המסונכרנים. אי אפשר לשחזר.' : '{n} וכל העמודים שבו יימחקו מהמכשיר. אי אפשר לשחזר.', { n: j.name }), 'למחוק'))) return;
+  await store.delJournal(j.id); sessionStorage.removeItem('smudge-pos-' + j.id);
+  if (store.journal() === j.id) store.use('main');
+  shelf(); toast('היומן נמחק');
+}
 function journalSheet(j, list) {
   sheet(j.name, h('div', { class: 'helpers' },
     h('button', { class: 'btn', onclick: () => backupNow([j]) }, 'לשמור גיבוי לקובץ'),
     h('button', { class: 'btn', onclick: async () => { const v = await ask('שם חדש ליומן', { value: j.name, ok: 'שמירה' }); if (!v) return; j.name = v; await store.saveJournals(list); const cv = await store.jmeta('cover', j.id); if (cv) { cv.name = v; await store.setJmeta('cover', cv, j.id); } shelf(); } }, 'לשנות את השם'),
-    h('button', { class: 'btn danger', onclick: async () => {
-      closeSheet(); if (!(await confirmSheet('למחוק את היומן?', tr((await store.meta('sync')) ? '{n} וכל העמודים שבו יימחקו מהמכשיר ומכל המכשירים המסונכרנים. אי אפשר לשחזר.' : '{n} וכל העמודים שבו יימחקו מהמכשיר. אי אפשר לשחזר.', { n: j.name }), 'למחוק'))) return;
-      await store.delJournal(j.id); sessionStorage.removeItem('smudge-pos-' + j.id);
-      if (store.journal() === j.id) store.use('main');
-      shelf(); toast('היומן נמחק');
-    } }, 'למחוק את היומן')));
+    h('button', { class: 'btn', onclick: () => lockSheet(j, async () => { await store.saveJournals(list); shelf(); }) }, j.lock ? 'הסיסמה של היומן' : 'לנעול בסיסמה'),
+    h('button', { class: 'btn danger', onclick: () => { closeSheet(); dropJournal(j); } }, 'למחוק את היומן')));
 }
 
 // ---------- a backup in a file ----------
@@ -783,7 +788,9 @@ const quietNow = () => (!location.hash || location.hash === '#/' || SHELF_TABS.s
 const syncSoon = () => setTimeout(() => { if (quietNow() && !document.hidden && navigator.onLine !== false && Date.now() - lastTry > 30000) syncNow(); }, 2500);
 window.addEventListener('hashchange', syncSoon); window.addEventListener('online', syncSoon); document.addEventListener('visibilitychange', syncSoon);
 
-async function backupNow(journals) {
+async function backupNow(all) {
+  const journals = []; for (const j of all) if (await unlock(j)) journals.push(j); // one that stays locked is left out
+  if (!journals.length) return;
   const step = progress('מכינים את הגיבוי', 'אפשר להמשיך כשהפס מתמלא.');
   let file; try { file = await makeBackup(journals, step); } catch (err) { console.error(err); closeSheet(); toast('הגיבוי לא הצליח'); return; }
   const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -819,6 +826,10 @@ async function openBackup(file) {
 // ---------- routing ----------
 // With no address the app opens on the shelf. '#/' is the journal that was opened last.
 const goBook = () => { if (location.hash === '#/') route(); else location.hash = '#/'; };
+// A locked journal shows only the shelf until its password is given.
+async function pass(j) { if (!isLocked(j)) return true; const at = location.hash; await shelf(); const ok = await unlock(j); return ok && location.hash === at; }
+let away = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); return; } if (away && Date.now() - away > 300000 && relock() && /^#\/($|p\/|s\/)/.test(location.hash)) route(); });
 async function route() {
   if (current) { const c = current; current = null; try { await c.destroy(); } catch (err) { console.error(err); } }
   closeSheet();
@@ -826,14 +837,15 @@ async function route() {
   const m = location.hash.match(/^#\/(p|s)\/(.+)$/), ws = location.hash.match(/^#\/w\/(.+)$/);
   try {
     if (ws) return await workshopView(ws[1]);
+    if (location.hash === '#/welcome' || (!location.hash && firstTime())) { const all = await store.journals(), last = await store.meta('journal'), was = all.find((x) => x.id === last) || all[0]; setLang(was ? was.lang : deviceLang()); return welcomeView(app, () => { if (location.hash === '#/welcome') location.replace('#/shelf'); else route().then(() => { if (!all.length) newJournalSheet(all); }); }); }
     const list = await store.journals();
     if (!m) { // the app opens on the shelf; '#/' is the open journal
       const open = await store.meta('journal'), j = list.find((x) => x.id === open);
-      if (location.hash !== '#/' || !j) return await shelf();
+      if (location.hash !== '#/' || !j || !(await pass(j))) return await shelf();
       await enter(j); return await home();
     }
     const page = await store.page(m[2]); if (!page) { location.hash = '#/'; return; }
-    const j = list.find((x) => x.id === journalOf(page)); if (j) await enter(j);
+    const j = list.find((x) => x.id === journalOf(page)); if (j) { if (!(await pass(j))) { if (location.hash === m[0]) location.replace('#/shelf'); return; } await enter(j); }
     if (m[1] === 'p') return await pageView(m[2]);
     current = await openStudio(app, page, { onExit: () => { if (isCover(page)) { pos = 0; sessionStorage.setItem(posKey(), 0); } location.hash = isArt(page) ? '#/' : '#/p/' + page.id; } });
   } catch (err) {
@@ -858,7 +870,7 @@ onBackButton(() => {
   const tab = SHELF_TABS.find((t) => t.hash === location.hash);
   if (tab && tab.id !== 'journals') { location.replace('#/shelf'); return true; }
   if (!location.hash || (tab && tab.id === 'journals')) return 'leave';
-  if (location.hash === '#/') { location.replace('#/shelf'); return true; }
+  if (location.hash === '#/' || location.hash === '#/welcome') { location.replace('#/shelf'); return true; }
   return false;
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && current.flush) current.flush(); });
