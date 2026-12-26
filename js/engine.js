@@ -304,6 +304,13 @@ export async function unpack(rec) {
   if (rec instanceof Blob) { const cv = await createImageBitmap(rec); return [{ kind: 'base', cv, blob: rec, x: W / 2, y: H / 2, s: 1, r: 0, a: 1 }]; }
   return (await Promise.all(rec.items.map(async (o) => { try { return { ...o, cv: await createImageBitmap(o.blob) }; } catch (err) { return null; } }))).filter(Boolean);
 }
+// The whole layer as one picture, made again from its things.
+export async function flatten(rec) {
+  const items = await unpack(rec); if (items.length !== rec.items.length) throw new Error('broken'); // a picture that cannot be read
+  if (!items.length) return { ...rec, flat: null };
+  const cv = mk(), c = cv.getContext('2d'); for (const o of items) drawThing(c, o);
+  return { ...rec, flat: await blobOf(cv) };
+}
 const HANDLE = 46; // how near the corner handle a finger has to land
 
 export class Engine {

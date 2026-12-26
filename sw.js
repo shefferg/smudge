@@ -1,7 +1,7 @@
 // Smudge service worker: the app is kept on the device and opens from there, with or without a connection.
-const CACHE = 'smudge-v37';
+const CACHE = 'smudge-v38';
 const CORE = ['./', 'index.html', 'css/fonts.css', 'css/app.css', 'js/app.js', 'js/store.js', 'js/ui.js', 'js/assets.js', 'js/textures.js', 'js/toolart.js', 'js/stickers.js',
-  'js/engine.js', 'js/studio.js', 'js/planner.js', 'js/calendar.js', 'js/native.js', 'js/i18n.js', 'js/lang-en.js', 'js/lang-es.js', 'js/lang-fr.js', 'js/lang-de.js', 'js/guide.js', 'js/workshops.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+  'js/engine.js', 'js/studio.js', 'js/planner.js', 'js/calendar.js', 'js/native.js', 'js/i18n.js', 'js/lang-en.js', 'js/lang-es.js', 'js/lang-fr.js', 'js/lang-de.js', 'js/guide.js', 'js/backup.js', 'js/workshops.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });

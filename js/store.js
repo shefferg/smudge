@@ -92,6 +92,9 @@ export const store = {
     await this.setJmeta('order', order);
     await run('blobs', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`))); // every layer of the page
   },
+  // Every layer of a page: [[key, record], ...]
+  async blobsOf(id) { const r = IDBKeyRange.bound(`${id}:`, `${id}:\uffff`), [keys, vals] = await Promise.all([run('blobs', 'readonly', (s) => s.getAllKeys(r)), run('blobs', 'readonly', (s) => s.getAll(r))]); return keys.map((k, i) => [k, vals[i]]); },
+  metaKeys: () => run('meta', 'readonly', (s) => s.getAllKeys()),
   blob: (key) => run('blobs', 'readonly', (s) => s.get(key)),
   putBlob: (key, blob) => run('blobs', 'readwrite', (s) => s.put(blob, key)),
   delBlob: (key) => run('blobs', 'readwrite', (s) => s.delete(key)),

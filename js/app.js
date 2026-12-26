@@ -1,5 +1,6 @@
 // Smudge: the notebook (home), journal pages, and the way into the creation page.
-import { isApp, haptic, onBackButton } from './native.js';
+import { isApp, haptic, onBackButton, platform, saveFile } from './native.js';
+import { makeBackup, readBackup, restoreBackup, twinOf, tidy } from './backup.js';
 import { h, raw, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
 import { store, uid, isCover } from './store.js';
 import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n.js';
@@ -364,7 +365,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 37, mb: 46 };
+const APK = { file: 'download/Smudge.apk', version: 38, mb: 46 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
@@ -586,7 +587,7 @@ async function shelf() {
     : [tab.id === 'journals' && !list.length ? h('p', { class: 'shelf-empty' }, 'עוד אין כאן יומן. פותחים אחד, ומתחילים.') : null, area, nav];
   app.replaceChildren(h('main', { class: 'desk shelf' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
-      h('span', { class: 'head-actions' }, list.length ? h('button', { class: 'bar-btn', onclick: () => searchSheet(null) }, svg(GLASS, 20), 'חיפוש') : null)),
+      h('span', { class: 'head-actions' }, h('button', { class: 'bar-btn', onclick: backupSheet }, svg('M4 14v5h16v-5M12 15V4M8 8l4-4 4 4', 20), 'גיבוי'), list.length ? h('button', { class: 'bar-btn', onclick: () => searchSheet(null) }, svg(GLASS, 20), 'חיפוש') : null)),
     // On a phone these are the tab bar at the bottom of the screen; switching tabs is not a step to go back to.
     h('nav', { class: 'shelf-tabs' }, ...SHELF_TABS.map((t) => h('a', { class: 'shelf-tab' + (t === tab ? ' on' : ''), href: t.hash, 'aria-current': t === tab ? 'page' : null,
       onclick: (e) => { e.preventDefault(); if (t === tab) return; haptic(); location.replace(t.hash); } }, svg(t.icon, 26), h('span', { class: 'tab-name' }, t.name)))),
@@ -714,6 +715,7 @@ function newJournalSheet(list, state) {
 }
 function journalSheet(j, list) {
   sheet(j.name, h('div', { class: 'helpers' },
+    h('button', { class: 'btn', onclick: () => backupNow([j]) }, 'לשמור גיבוי לקובץ'),
     h('button', { class: 'btn', onclick: async () => { const v = await ask('שם חדש ליומן', { value: j.name, ok: 'שמירה' }); if (!v) return; j.name = v; await store.saveJournals(list); const cv = await store.jmeta('cover', j.id); if (cv) { cv.name = v; await store.setJmeta('cover', cv, j.id); } shelf(); } }, 'לשנות את השם'),
     h('button', { class: 'btn danger', onclick: async () => {
       closeSheet(); if (!(await confirmSheet('למחוק את היומן?', tr('{n} וכל העמודים שבו יימחקו מהמכשיר. אי אפשר לשחזר.', { n: j.name }), 'למחוק'))) return;
@@ -721,6 +723,55 @@ function journalSheet(j, list) {
       if (store.journal() === j.id) store.use('main');
       shelf(); toast('היומן נמחק');
     } }, 'למחוק את היומן')));
+}
+
+// ---------- a backup in a file ----------
+const megas = (n) => `\u2066${n < 1e6 ? '<1' : Math.round(n / 1e6)}MB\u2069`;
+const dayText = (t) => { const d = new Date(t); return `\u2066${dayMonth(d.getDate(), d.getMonth() + 1)}${getLang() === 'he' || getLang() === 'de' ? '.' : '/'}${d.getFullYear()}\u2069`; };
+// A bar that fills while something long is done.
+function progress(title, note) { const bar = h('i', {}); sheet(title, h('div', { class: 'helpers' }, h('div', { class: 'progress', role: 'progressbar', 'aria-label': title }, bar), h('p', { class: 'muted' }, note))); return (k) => { bar.style.width = Math.round(k * 100) + '%'; }; }
+const FILE_ERRORS = { 'not-ours': 'זה לא קובץ גיבוי של Smudge.', newer: 'הקובץ נשמר בגרסה חדשה יותר של Smudge. צריך לעדכן ואז לנסות שוב.', broken: 'הקובץ לא שלם. כדאי להעתיק אותו שוב ולנסות.' };
+async function backupSheet() {
+  const list = await store.journals(), last = await store.meta('backedup');
+  const pick = h('input', { type: 'file', hidden: true, onchange: () => { if (pick.files[0]) openBackup(pick.files[0]); } });
+  sheet('גיבוי', h('div', { class: 'helpers' },
+    h('p', { class: 'muted' }, 'היומנים נשמרים רק במכשיר הזה. קובץ גיבוי שומר עליהם גם אם המכשיר הולך לאיבוד, ומעביר אותם למכשיר אחר.'),
+    list.length ? h('button', { class: 'btn primary', onclick: () => backupNow(list) }, list.length === 1 ? 'לשמור גיבוי לקובץ' : 'לשמור גיבוי של כל היומנים') : null,
+    list.length ? h('p', { class: 'muted' }, last ? tr('הגיבוי האחרון מהמכשיר הזה: {d}', { d: dayText(last) }) : 'עוד לא נשמר גיבוי מהמכשיר הזה.') : null,
+    list.length > 1 ? h('p', { class: 'muted' }, 'גיבוי של יומן אחד: בשלוש הנקודות שליד היומן.') : null,
+    h('button', { class: 'btn', onclick: () => pick.click() }, 'לפתוח קובץ גיבוי'), pick));
+}
+async function backupNow(journals) {
+  const step = progress('מכינים את הגיבוי', 'אפשר להמשיך כשהפס מתמלא.');
+  let file; try { file = await makeBackup(journals, step); } catch (err) { console.error(err); closeSheet(); toast('הגיבוי לא הצליח'); return; }
+  const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const what = journals.length === 1 ? journals[0].name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) : '', name = ['Smudge', what, date].filter(Boolean).join('-') + '.smudge';
+  const save = async (where) => {
+    const st = isApp ? progress('שומרים את הקובץ', 'ביומן גדול זה לוקח קצת זמן.') : () => {};
+    let r; try { r = await saveFile(file, name, where, st); } catch (err) { console.error(err); closeSheet(); toast('הקובץ לא נשמר. אולי אין מספיק מקום במכשיר'); return; }
+    closeSheet(); if (!r) return; await store.setMeta('backedup', Date.now());
+    toast(r === 'documents' ? 'הגיבוי נשמר בתיקיית Documents במכשיר' : 'הגיבוי נשמר');
+  };
+  sheet('הגיבוי מוכן', h('div', { class: 'helpers' },
+    h('p', { dir: 'ltr', class: 'file-name' }, raw(name)), h('p', { class: 'muted' }, tr('{s}. כדאי לשמור אותו מחוץ למכשיר, למשל ב-Google Drive.', { s: megas(file.size) })),
+    h('button', { class: 'btn primary', onclick: () => save('share') }, isApp ? 'לשלוח או לשמור במקום אחר' : 'לשמור את הקובץ'),
+    platform === 'android' ? h('button', { class: 'btn', onclick: () => save('documents') }, 'לשמור במכשיר') : null,
+    h('p', { class: 'muted' }, 'מי שהקובץ אצלו יכול לפתוח את היומן, כולל כל מה שכתוב בו.')));
+}
+async function openBackup(file) {
+  let data; try { data = await readBackup(file); } catch (err) { sheet('הקובץ לא נפתח', h('div', { class: 'helpers' }, h('p', {}, FILE_ERRORS[err.message] || FILE_ERRORS.broken), h('button', { class: 'btn', onclick: backupSheet }, 'חזרה'))); return; }
+  const list = await store.journals(), twins = data.journals.map((e) => twinOf(e.journal, list)), n = twins.filter(Boolean).length;
+  const go = async (replace) => {
+    const step = progress('פותחים את הגיבוי', 'לא לסגור את האפליקציה עד שהפס מתמלא.');
+    try { await restoreBackup(data, { replace, copyName: (x) => tr('{n} (עותק)', { n: x }) }, step); }
+    catch (err) { console.error(err); closeSheet(); toast(err.name === 'QuotaExceededError' ? 'אין מספיק מקום במכשיר. שום דבר לא השתנה' : 'הגיבוי לא נפתח. היומנים שהיו כאן לא השתנו'); return; }
+    closeSheet(); toast('היומנים מהגיבוי על המדף'); if (SHELF_TABS[0].hash === location.hash || !location.hash) shelf(); else location.hash = SHELF_TABS[0].hash;
+  };
+  sheet('מה יש בגיבוי', h('div', { class: 'helpers' },
+    h('p', { class: 'muted' }, tr('נשמר ב-{d}', { d: dayText(data.made) })),
+    h('ul', { class: 'backup-list' }, ...data.journals.map((e, i) => { const c = e.pages.filter((p) => p.page.id !== e.cover).length; return h('li', {}, h('b', { dir: 'auto' }, raw(e.journal.name)), h('small', {}, c === 0 ? 'ריק' : c === 1 ? 'עמוד אחד' : tr('{n} עמודים', { n: c })), twins[i] ? h('small', { class: 'here' }, 'כבר על המדף') : null); })),
+    h('button', { class: 'btn primary', onclick: () => go(false) }, n ? 'להוסיף לצד מה שיש' : 'להוסיף למדף'),
+    n ? h('button', { class: 'btn danger', onclick: async () => { closeSheet(); if (await confirmSheet('להחליף את היומנים שעל המדף?', tr('הגרסה שבמכשיר תימחק ובמקומה תיכנס הגרסה מהגיבוי: {n}. אי אפשר לשחזר.', { n: twins.filter(Boolean).map((t) => t.name).join(', ') }), 'להחליף')) go(true); } }, 'להחליף בגרסה מהגיבוי') : null));
 }
 
 // ---------- routing ----------
@@ -770,6 +821,7 @@ onBackButton(() => {
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && current.flush) current.flush(); });
 route();
+setTimeout(() => tidy().catch(console.error), 4000);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !isApp) { // an app has its files with it and updates through the store
   // A new version that has taken over is loaded at the first quiet moment: on the shelf or in the closed journal, with nothing being written.
   let had = !!navigator.serviceWorker.controller, waiting = false;
