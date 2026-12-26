@@ -1049,7 +1049,7 @@ export const ES = {
   "שומרים את הקובץ": "Guardando el archivo",
   "ביומן גדול זה לוקח קצת זמן.": "Con un diario grande tarda un poco.",
   "הקובץ לא נשמר. אולי אין מספיק מקום במכשיר": "El archivo no se guardó. Quizá no haya espacio en el dispositivo",
-  "הגיבוי נשמר בתיקיית Documents במכשיר": "Copia guardada en la carpeta Documents del dispositivo",
+  "הגיבוי נשמר בתיקיית ההורדות במכשיר": "Copia guardada en la carpeta Descargas del dispositivo",
   "הגיבוי נשמר": "Copia guardada",
   "הגיבוי מוכן": "La copia está lista",
   "{s}. כדאי לשמור אותו מחוץ למכשיר, למשל ב-Google Drive.": "{s}. Mejor guárdalo fuera del dispositivo, por ejemplo en Google Drive.",

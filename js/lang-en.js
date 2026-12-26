@@ -775,7 +775,7 @@ export const EN = {
   "שומרים את הקובץ": "Saving the file",
   "ביומן גדול זה לוקח קצת זמן.": "With a large journal this takes a little while.",
   "הקובץ לא נשמר. אולי אין מספיק מקום במכשיר": "The file was not saved. The device may be out of space",
-  "הגיבוי נשמר בתיקיית Documents במכשיר": "Backup saved to the device's Documents folder",
+  "הגיבוי נשמר בתיקיית ההורדות במכשיר": "Backup saved to the device's Downloads folder",
   "הגיבוי נשמר": "Backup saved",
   "הגיבוי מוכן": "The backup is ready",
   "{s}. כדאי לשמור אותו מחוץ למכשיר, למשל ב-Google Drive.": "{s}. Best kept outside the device, for example in Google Drive.",

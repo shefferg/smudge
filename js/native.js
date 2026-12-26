@@ -30,21 +30,21 @@ export async function saveImage(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
-// Keep a file of any size. In an app: written to the device in pieces, then either left in the Documents folder (Android) or handed to the share sheet.
-// Returns 'documents', 'shared' or 'downloaded'.
+// Keep a file of any size. In an app: written to the device in pieces, then either left in the Downloads folder (Android) or handed to the share sheet.
+// Returns 'downloads', 'shared' or 'downloaded'.
 export async function saveFile(blob, name, where = 'share', onStep = () => {}) {
   const fs = plug('Filesystem'), share = plug('Share');
   if (fs && share) {
-    const write = async (directory) => {
+    const write = async (directory, path = name) => {
       const STEP = 3 * 1024 * 1024; let uri; // a multiple of three, so the pieces join up in base64
       for (let at = 0; at === 0 || at < blob.size; at += STEP) {
         const data = await asBase64(blob.slice(at, at + STEP));
-        if (at === 0) uri = (await fs.writeFile({ path: name, data, directory })).uri; else await fs.appendFile({ path: name, data, directory });
+        if (at === 0) uri = (await fs.writeFile({ path, data, directory })).uri; else await fs.appendFile({ path, data, directory });
         onStep(Math.min(1, (at + STEP) / blob.size));
       }
       return uri;
     };
-    if (where === 'documents') { try { await write('DOCUMENTS'); return 'documents'; } catch (e) { console.error(e); } } // an old Android that does not allow it: the share sheet
+    if (where === 'downloads') { try { await write('EXTERNAL_STORAGE', 'Download/' + name); return 'downloads'; } catch (e) { console.error(e); } } // an old Android that does not allow it: the share sheet
     try { for (const f of (await fs.readdir({ path: '', directory: 'CACHE' })).files) if (/\.smudge$/.test(f.name)) await fs.deleteFile({ path: f.name, directory: 'CACHE' }); } catch (e) { /* nothing left from before */ }
     const uri = await write('CACHE'); try { await share.share({ title: name, files: [uri] }); } catch (e) { return null; }
     return 'shared';

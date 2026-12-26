@@ -365,7 +365,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 39, mb: 46 };
+const APK = { file: 'download/Smudge.apk', version: 40, mb: 46 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
@@ -750,12 +750,12 @@ async function backupNow(journals) {
     const st = isApp ? progress('שומרים את הקובץ', 'ביומן גדול זה לוקח קצת זמן.') : () => {};
     let r; try { r = await saveFile(file, name, where, st); } catch (err) { console.error(err); closeSheet(); toast('הקובץ לא נשמר. אולי אין מספיק מקום במכשיר'); return; }
     closeSheet(); if (!r) return; await store.setMeta('backedup', Date.now());
-    toast(r === 'documents' ? 'הגיבוי נשמר בתיקיית Documents במכשיר' : 'הגיבוי נשמר');
+    toast(r === 'downloads' ? 'הגיבוי נשמר בתיקיית ההורדות במכשיר' : 'הגיבוי נשמר');
   };
   sheet('הגיבוי מוכן', h('div', { class: 'helpers' },
     h('p', { dir: 'ltr', class: 'file-name' }, raw(name)), h('p', { class: 'muted' }, tr('{s}. כדאי לשמור אותו מחוץ למכשיר, למשל ב-Google Drive.', { s: megas(file.size) })),
     h('button', { class: 'btn primary', onclick: () => save('share') }, isApp ? 'לשלוח או לשמור במקום אחר' : 'לשמור את הקובץ'),
-    platform === 'android' ? h('button', { class: 'btn', onclick: () => save('documents') }, 'לשמור במכשיר') : null,
+    platform === 'android' ? h('button', { class: 'btn', onclick: () => save('downloads') }, 'לשמור במכשיר') : null,
     h('p', { class: 'muted' }, 'מי שהקובץ אצלו יכול לפתוח את היומן, כולל כל מה שכתוב בו.')));
 }
 async function openBackup(file) {
