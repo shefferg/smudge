@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Para fotografiar un dibujo, una hoja o un objeto y pegarlo en una página del diario.";
+"NSPhotoLibraryUsageDescription" = "Para elegir una foto de tu fototeca y pegarla en una página del diario.";
+"NSPhotoLibraryAddUsageDescription" = "Para guardar en tu fototeca una página del diario como imagen.";

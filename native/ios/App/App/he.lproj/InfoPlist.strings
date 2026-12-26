@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "כדי לצלם ציור, דף או חפץ ולהדביק את התמונה בעמוד של היומן.";
+"NSPhotoLibraryUsageDescription" = "כדי לבחור תמונה מהגלריה ולהדביק אותה בעמוד של היומן.";
+"NSPhotoLibraryAddUsageDescription" = "כדי לשמור בגלריה עמוד מהיומן כתמונה.";

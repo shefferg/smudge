@@ -7,6 +7,10 @@
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>he</string>
+		<string>en</string>
+		<string>es</string>
+		<string>fr</string>
+		<string>de</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>Smudge</string>

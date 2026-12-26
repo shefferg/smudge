@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Pour photographier un dessin, une feuille ou un objet et le coller sur une page du carnet.";
+"NSPhotoLibraryUsageDescription" = "Pour choisir une photo de ta photothèque et la coller sur une page du carnet.";
+"NSPhotoLibraryAddUsageDescription" = "Pour enregistrer une page du carnet comme image dans ta photothèque.";
