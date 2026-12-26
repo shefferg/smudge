@@ -545,6 +545,9 @@ export const EN = {
   // ---- workshops
   "סדנאות": "Workshops",
   "אודות": "About",
+  "להוריד לאנדרואיד": "Download for Android",
+  "גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.": "Test version {v}, {mb}MB. After downloading, open the file and allow installing from an unknown source.",
+  "האפליקציה נפתחת עם מדף ריק: היומנים שבאתר נשארים באתר.": "The app opens with an empty shelf: journals made on the website stay on the website.",
   "שיעורים קצרים, צעד אחרי צעד. קוראים, ואז עושים על עמוד אמיתי ביומן.": "Short lessons, step by step. Read, then do it on a real page of your journal.",
   "{m} דקות · {n} צעדים": "{m} minutes · {n} steps",
   "מה צריך: {t}": "You will use: {t}",

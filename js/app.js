@@ -362,9 +362,15 @@ async function home() {
 const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפי יומן ועמודי יצירה באותה מחברת.'),
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
+// The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
+const APK = { file: 'download/Smudge.apk', version: 29, mb: 46 };
+const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
+  h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
+  h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
+  h('small', { class: 'muted' }, 'האפליקציה נפתחת עם מדף ריק: היומנים שבאתר נשארים באתר.')));
 function about() {
   sheet('Smudge', h('div', { class: 'ask' }, ...aboutLines(),
-    h('button', { class: 'btn', onclick: async () => { await resetGuide(); closeSheet(); toast('בועיות העזרה יופיעו שוב'); route(); } }, 'להראות שוב את בועיות העזרה'), aboutLink()));
+    h('button', { class: 'btn', onclick: async () => { await resetGuide(); closeSheet(); toast('בועיות העזרה יופיעו שוב'); route(); } }, 'להראות שוב את בועיות העזרה'), apkBlock(), aboutLink()));
 }
 
 // ---------- a journal page ----------
@@ -575,7 +581,7 @@ async function shelf() {
   // Three tabs, each of them one screen: what does not fit is on the next leaf, so nothing here scrolls.
   const tab = SHELF_TABS.find((t) => t.hash === location.hash) || SHELF_TABS[0];
   const area = h('div', { class: 'leafed' }), nav = h('div', { class: 'leafed-nav' });
-  const body = tab.id === 'about' ? [h('div', { class: 'about-tab' }, h('span', { class: 'wordmark' }, 'Smudge'), ...aboutLines(), aboutLink())]
+  const body = tab.id === 'about' ? [h('div', { class: 'about-tab' }, h('span', { class: 'wordmark' }, 'Smudge'), ...aboutLines(), apkBlock(), aboutLink())]
     : [tab.id === 'journals' && !list.length ? h('p', { class: 'shelf-empty' }, 'עוד אין כאן יומן. פותחים אחד, ומתחילים.') : null, area, nav];
   app.replaceChildren(h('main', { class: 'desk shelf' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
