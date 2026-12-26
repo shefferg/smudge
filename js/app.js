@@ -367,7 +367,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 43, mb: 46 };
+const APK = { file: 'download/Smudge.apk', version: 44, mb: 48 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
@@ -468,7 +468,7 @@ async function pageView(id) {
     h('button', { class: 'btn', onclick: async () => { await store.setMeta('mylayout-' + page.kind, clone(page.data.blocks)); await store.setMeta('layout-' + page.kind, 'mine'); toast('נשמר. עמודים חדשים מהסוג הזה ייפתחו כך'); } }, 'לשמור כפריסה שלי'),
     h('button', { class: 'btn primary', onclick: () => arrange(false) }, 'סיום'));
   const fab = h('a', { class: 'fab', href: '#/s/' + id }, svg('M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z'), 'ליצור על העמוד');
-  const fit = () => { const w = Math.min(stage.clientWidth - 16, 620); wrap.style.width = w + 'px'; wrap.style.height = Math.round(w * H / W) + 'px'; wrap.style.backgroundSize = `${w / 20}px ${w / 20}px`; wrap.style.backgroundPosition = `${w / 40}px ${w / 40}px`; sizePlanner(body, w); room(); };
+  const fit = () => { const w = Math.floor(Math.min(stage.clientWidth - 16, Math.max(620, Math.min(820, (innerHeight - 170) / 1.4)))); wrap.style.width = w + 'px'; wrap.style.height = Math.round(w * H / W) + 'px'; wrap.style.backgroundSize = `${w / 20}px ${w / 20}px`; wrap.style.backgroundPosition = `${w / 40}px ${w / 40}px`; sizePlanner(body, w); room(); };
   const ro = new ResizeObserver(fit);
   app.replaceChildren(h('div', { class: 'studio' },
     h('header', { class: 'bar' },
