@@ -365,7 +365,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 38, mb: 46 };
+const APK = { file: 'download/Smudge.apk', version: 39, mb: 46 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
@@ -745,7 +745,7 @@ async function backupNow(journals) {
   const step = progress('מכינים את הגיבוי', 'אפשר להמשיך כשהפס מתמלא.');
   let file; try { file = await makeBackup(journals, step); } catch (err) { console.error(err); closeSheet(); toast('הגיבוי לא הצליח'); return; }
   const d = new Date(), date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const what = journals.length === 1 ? journals[0].name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) : '', name = ['Smudge', what, date].filter(Boolean).join('-') + '.smudge';
+  const what = journals.length === 1 ? journals[0].name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) : '', name = ['Smudge', date, what].filter(Boolean).join('-') + '.smudge';
   const save = async (where) => {
     const st = isApp ? progress('שומרים את הקובץ', 'ביומן גדול זה לוקח קצת זמן.') : () => {};
     let r; try { r = await saveFile(file, name, where, st); } catch (err) { console.error(err); closeSheet(); toast('הקובץ לא נשמר. אולי אין מספיק מקום במכשיר'); return; }
