@@ -18,7 +18,7 @@ full='''Smudge הוא יומן נקודות שהוא גם סטודיו קטן ל
 • עובד מצוין עם אצבע. לא צריך עט מיוחד
 
 ללמוד צעד אחרי צעד
-סדנאות יצירה בתוך האפליקציה, חלקן בסרטונים קצרים, גם למי שמעולם לא החזיקה מכחול.
+סדנאות יצירה מאוירות בתוך האפליקציה, גם למי שמעולם לא החזיקה מכחול.
 
 שלך בלבד
 • בלי הרשמה ובלי פרסומות
@@ -48,7 +48,7 @@ Create as if at your desk
 • Works beautifully with a finger. No special pen needed
 
 Learn step by step
-Art workshops inside the app, some with short videos, even if you have never held a brush.
+Illustrated art workshops inside the app, even if you have never held a brush.
 
 Yours alone
 • No sign-up and no ads
@@ -78,7 +78,7 @@ Crea como en tu mesa
 • Funciona muy bien con el dedo. No hace falta un lápiz especial
 
 Aprende paso a paso
-Talleres de arte dentro de la app, algunos con vídeos cortos, aunque nunca hayas usado un pincel.
+Talleres de arte ilustrados dentro de la app, aunque nunca hayas usado un pincel.
 
 Solo tuyo
 • Sin registro y sin anuncios
@@ -108,7 +108,7 @@ Crée comme à ta table
 • Marche très bien au doigt. Pas besoin de stylet
 
 Apprends pas à pas
-Des ateliers d’art dans l’appli, certains avec de courtes vidéos, même si tu n’as jamais tenu un pinceau.
+Des ateliers d’art illustrés dans l’appli, même si tu n’as jamais tenu un pinceau.
 
 Rien qu’à toi
 • Sans inscription et sans publicité
@@ -138,7 +138,7 @@ Gestalte wie am Tisch
 • Funktioniert wunderbar mit dem Finger. Kein Stift nötig
 
 Lerne Schritt für Schritt
-Kunst-Workshops in der App, einige mit kurzen Videos, auch wenn du noch nie einen Pinsel gehalten hast.
+Illustrierte Kunst-Workshops in der App, auch wenn du noch nie einen Pinsel gehalten hast.
 
 Nur für dich
 • Ohne Anmeldung und ohne Werbung
