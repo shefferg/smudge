@@ -9,7 +9,12 @@ const OWN = ['order', 'cover', 'key', 'holidays', 'guide', 'events']; // what be
 const SHARED = /^(layout-|mylayout-|titlestyle$|yearmark$|weekhabits$|palette$|artpaper$|rulersnap$|stickeredge$)/; // choices that go with all of them
 
 const pull = (v, take) => (v instanceof Blob ? { $b: take(v) } : Array.isArray(v) ? v.map((x) => pull(x, take)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pull(x, take)])) : v);
-const push = (v, give) => (Array.isArray(v) ? v.map((x) => push(x, give)) : v && typeof v === 'object' ? ('$b' in v ? give(v.$b) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, push(x, give)]))) : v);
+async function push(v, give) {
+  if (Array.isArray(v)) return Promise.all(v.map((x) => push(x, give)));
+  if (!v || typeof v !== 'object') return v;
+  if ('$b' in v) return give(v.$b);
+  return Object.fromEntries(await Promise.all(Object.entries(v).map(async ([k, x]) => [k, await push(x, give)])));
+}
 
 // One file with these journals. onStep(0..1) is told how far it got.
 export async function makeBackup(journals, onStep = () => {}) {
@@ -43,7 +48,8 @@ export async function readBackup(file) {
   if (!head || !Array.isArray(head.journals) || !Array.isArray(head.blobs)) throw new Error('broken');
   let at = HEAD + len; const place = head.blobs.map(([size, type]) => { const p = [at, at + size, type]; at += size; return p; });
   if (file.size !== at) throw new Error('broken'); // cut short, or changed on the way
-  return { ...head, picture: (n) => { const p = place[n]; if (!p) throw new Error('broken'); return file.slice(p[0], p[1], p[2]); } };
+  return { ...head, // a copy of its own, not a window onto the file: older Android browsers cannot store a part of a file from outside the app
+    picture: async (n) => { const p = place[n]; if (!p) throw new Error('broken'); return new Blob([await file.slice(p[0], p[1]).arrayBuffer()], { type: p[2] }); } };
 }
 
 // A journal that came from the same one, on whatever device: the moment it was opened goes with it everywhere.
@@ -59,9 +65,9 @@ export async function restoreBackup(data, { replace = false, copyName = (n) => n
     for (const { entry, id } of news) {
       const ids = new Map([[entry.cover, 'cover-' + id]]), to = (old) => { if (!ids.has(old)) ids.set(old, uid() + ids.size.toString(36)); return ids.get(old); };
       for (const { page, layers } of entry.pages) {
-        const p = push(page, data.picture), pid = to(page.id);
+        const p = await push(page, data.picture), pid = to(page.id);
         for (const [layer, rec] of Object.entries(layers)) {
-          let r = push(rec, data.picture); if (r && r.v === 2) r = await flatten(r); else if (r instanceof Blob) (await createImageBitmap(r)).close(); // a picture that cannot be read stops here
+          let r = await push(rec, data.picture); if (r && r.v === 2) r = await flatten(r); else if (r instanceof Blob) (await createImageBitmap(r)).close(); // a picture that cannot be read stops here
           await store.putBlob(`${pid}:${layer}`, r);
         }
         await store.putPage({ ...p, id: pid, j: id }); onStep(++done / total);
