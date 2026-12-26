@@ -1,0 +1,30 @@
+appId: com.pagebypage.smudge
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: ".*@BACKUP@.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 14-again
+- tapOn:
+    text: ".*@BACKUP@.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 15-backup
+- tapOn:
+    text: ".*@SAVE@.*"
+- extendedWaitUntil:
+    visible: ".*@SEND@.*"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 16-ready
+- tapOn:
+    text: ".*@SEND@.*"
+- waitForAnimationToEnd:
+    timeout: 6000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 17-share

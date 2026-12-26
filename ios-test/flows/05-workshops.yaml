@@ -1,0 +1,22 @@
+appId: com.pagebypage.smudge
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: ".*@SHOPS@.*"
+    timeout: 60000
+- tapOn:
+    text: ".*@SHOPS@.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 18-workshops
+- tapOn:
+    text: ".*@SHOP@.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 19-workshop
+- waitForAnimationToEnd:
+    timeout: 6000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 20-video

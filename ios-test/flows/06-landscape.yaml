@@ -1,0 +1,12 @@
+appId: com.pagebypage.smudge
+---
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: ".*@BACKUP@.*"
+    timeout: 60000
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 21-landscape
+- setOrientation: PORTRAIT

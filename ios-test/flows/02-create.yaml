@@ -1,0 +1,42 @@
+appId: com.pagebypage.smudge
+---
+- tapOn:
+    text: ".*@ART@.*"
+- waitForAnimationToEnd:
+    timeout: 5000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-studio
+- swipe:
+    start: "30%,30%"
+    end: "70%,36%"
+    duration: 700
+- swipe:
+    start: "70%,42%"
+    end: "32%,46%"
+    duration: 700
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 06-roller
+- tapOn:
+    text: ".*@WATER@.*"
+    optional: true
+- swipe:
+    start: "40%,34%"
+    end: "60%,44%"
+    duration: 900
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 07-water
+- tapOn:
+    text: ".*@COLLAGE@.*"
+- tapOn:
+    text: ".*@STICKERS@.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 08-stickers
+- tapOn:
+    point: "50%,40%"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 09-sticker
