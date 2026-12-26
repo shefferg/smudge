@@ -34,7 +34,7 @@ p { margin: 0; }
 .home-head { width: 100%; max-width: 620px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 8px; }
 .wordmark { font-family: var(--display); font-weight: 700; font-size: 36px; line-height: 1; letter-spacing: .02em; }
 .byline { font-size: 12px; color: #4A453F; letter-spacing: .06em; margin-inline-start: 8px; }
-.book { position: relative; margin-top: 18px; width: min(88vw, 520px, max(170px, calc((100dvh - 270px) * .714))); aspect-ratio: 1000 / 1400; perspective: 1700px; }
+.book { position: relative; margin-top: 18px; width: min(88vw, 760px, max(170px, calc((100dvh - 270px) * .714))); aspect-ratio: 1000 / 1400; perspective: 1700px; }
 /* the back cover peeking out, and the stack of pages under the open one */
 .book::before { content: ""; position: absolute; inset: -5px -4px -9px -11px; border-radius: 18px 5px 5px 18px; background: var(--cover, #26354F); box-shadow: 0 22px 34px rgba(30, 26, 20, .38), 0 3px 6px rgba(30, 26, 20, .3); }
 .leaf-slot { touch-action: none; position: absolute; inset: 0; border-radius: 14px 3px 3px 14px; background: var(--paper);
@@ -80,7 +80,7 @@ p { margin: 0; }
 .next-btn b { font-size: 15px; line-height: 1.1; }
 .next-btn small { font-family: var(--ui); font-size: 11.5px; font-weight: 400; line-height: 1.15; opacity: .8; padding: 0 6px; }
 .book-pos { margin-top: 30px; text-align: center; font-size: 14px; font-weight: 600; color: #3A3630; padding: 0 16px; }
-.book-nav { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: min(94vw, 560px); }
+.book-nav { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; width: min(94vw, 620px); }
 .book-mid { flex: 1; display: flex; justify-content: center; }
 .book-mid .btn { min-height: 48px; padding: 0 18px; white-space: nowrap; }
 .turn-btn { flex: none; min-height: 48px; padding: 0 12px; border-radius: 24px; background: var(--paper); display: inline-flex; align-items: center; gap: 2px; font-size: 14px; font-weight: 700; box-shadow: 0 2px 6px rgba(30, 26, 20, .28); }
@@ -763,3 +763,4 @@ img { -webkit-user-drag: none; }
 .backup-list small { color: var(--muted); } .backup-list .here { color: var(--teal); font-weight: 600; }
 .sheet-sub { margin: 10px 0 0; padding-top: 16px; border-top: 1px solid #E0D8CB; font-size: 17px; }
 .muted.trouble { color: #A3322B; font-weight: 600; }
+.next-btn { padding: 7px 0; }
