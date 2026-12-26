@@ -385,7 +385,7 @@ function dress(el, st) {
   const solid = MATERIAL_SHAPES.includes(st.shape); let lum = lumOf(st.c);
   el.classList.add('sh-' + st.shape, 'ft-' + st.font, 'al-' + st.a);
   if (solid && st.paper) { lum = usePaper(st.paper); el.classList.add('pm-' + st.paper); }
-  const ink = st.ink || (solid ? (lum > 150 ? '#1E1D1C' : '#FFFDF9') : st.shape === 'none' ? st.c : '#1E1D1C');
+  const ink = st.ink || (solid ? (lum > 150 || st.font === 'sticker' /* its letters have a white edge of their own */ ? '#1E1D1C' : '#FFFDF9') : st.shape === 'none' ? st.c : '#1E1D1C');
   el.style.setProperty('--tc', st.c); el.style.setProperty('--tt', ink); el.style.setProperty('--ts', st.size); el.style.setProperty('--tr', st.tilt + 'deg');
   return el;
 }
