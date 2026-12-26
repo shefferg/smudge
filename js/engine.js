@@ -82,16 +82,33 @@ function tinted(mask, key, color) {
 function along(a, b, step, fn) { const d = dist(a, b), n = Math.max(1, Math.round(d / step)); for (let i = 1; i <= n; i++) fn(lerp(a.x, b.x, i / n), lerp(a.y, b.y, i / n)); }
 const line = (c, a, b, w, color, alpha = 1) => { c.globalAlpha = alpha; c.strokeStyle = color; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.globalAlpha = 1; };
 
+// One drop with an uneven edge; a large one also has a few short spikes where it burst.
+function blot(c, x, y, r) {
+  const n = Math.round(clamp(r * 1.1, 9, 46)), p1 = rnd(6.283), p2 = rnd(6.283), wild = clamp(r / 40, 0.25, 1), pts = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * 6.283, soft = 1 + 0.10 * Math.sin(t * 2 + p1) + 0.08 * Math.sin(t * 3 + p2), spike = Math.random() < 0.16 ? rnd(0.12, 0.42) * wild : 0, d = r * (soft + rnd(-0.07, 0.07) + spike);
+    pts.push([x + Math.cos(t) * d, y + Math.sin(t) * d]);
+    if (spike > 0.24 && r > 7) { const f = r * rnd(1.45, 1.9); c.beginPath(); c.ellipse(x + Math.cos(t) * f, y + Math.sin(t) * f, r * rnd(0.05, 0.12), r * rnd(0.02, 0.05), t, 0, 7); c.fill(); }
+  }
+  c.beginPath(); pts.forEach((p, i) => { const q = pts[(i + 1) % n], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if (!i) { const z = pts[n - 1]; c.moveTo((z[0] + p[0]) / 2, (z[1] + p[1]) / 2); } c.quadraticCurveTo(p[0], p[1], mx, my); }); c.closePath(); c.fill();
+}
+// heavy: how large the blot in the middle is (0: only drops). w is the size of the tool.
+function throwInk(c, x, y, w, heavy) {
+  const polar = (near, far) => { const t = rnd(6.283), d = w * rnd(near, far); return [x + Math.cos(t) * d, y + Math.sin(t) * d, t]; };
+  if (heavy) { blot(c, x, y, w * 1.9 * heavy); for (let k = 0; k < 3; k++) { const t = rnd(6.283), d = w * rnd(1.8, 3.1) * heavy; blot(c, x + Math.cos(t) * d, y + Math.sin(t) * d, w * rnd(0.8, 1.6) * heavy); } }
+  for (let k = heavy ? 13 : 3; k > 0; k--) { const [px, py] = polar(3, 10); blot(c, px, py, w * (0.2 + 0.72 * Math.random() ** 1.7)); }
+  for (let k = heavy ? 30 : 8; k > 0; k--) { const [px, py, t] = polar(2, 10.4), r = Math.max(0.7, w * (0.04 + 0.15 * Math.random() ** 2)); c.beginPath(); c.ellipse(px, py, r * rnd(1, 1.5), r, t, 0, 7); c.fill(); }
+  for (let k = heavy ? 11 : 2; k > 0; k--) { const [px, py, t] = polar(3, 9.6); c.beginPath(); c.ellipse(px, py, w * rnd(0.2, 0.62), Math.max(0.6, w * rnd(0.04, 0.11)), t + rnd(-0.25, 0.25), 0, 7); c.fill(); } // long ones point back to where they came from
+}
 const BR = {
   water: { init: () => ({}), seg(c, a, b, st, e) { const img = softBlob(e.color); c.globalAlpha = 0.09; along(a, b, Math.max(2, e.w * 0.12), (x, y) => { const r = e.w * rnd(0.8, 1.25); c.drawImage(img, x - r + rnd(-4, 4), y - r + rnd(-4, 4), r * 2, r * 2); }); c.globalAlpha = 1; } },
   sponge: { init: () => ({}), seg(c, a, b, st, e) { along(a, b, Math.max(4, e.w * 0.45), (x, y) => { const i = Math.floor(rnd(3)), img = tinted(spongeMask(i), 'sp' + i, e.color), s = (e.w * 2.1 / 120) * rnd(0.8, 1.15); c.save(); c.translate(x + rnd(-e.w * 0.15, e.w * 0.15), y + rnd(-e.w * 0.15, e.w * 0.15)); c.rotate(rnd(6.283)); c.globalAlpha = rnd(0.55, 0.95); c.drawImage(img, -60 * s, -60 * s, 120 * s, 120 * s); c.restore(); }); } },
-  splatter: { init: () => ({}), seg(c, a, b, st, e) {
-    c.fillStyle = e.color;
-    along(a, b, 14, (x, y) => { for (let k = 0; k < 3; k++) {
-      const far = e.w * 2.6 * Math.random(), t = rnd(6.283), px = x + Math.cos(t) * far, py = y + Math.sin(t) * far, r = 1 + Math.pow(Math.random(), 5) * e.w * 0.5;
-      c.beginPath(); c.ellipse(px, py, r * rnd(1, 1.7), r, t, 0, 7); c.fill(); // drops stretch away from the brush
-      if (r > 4) for (let j = 0; j < 3; j++) { const d2 = r * rnd(1.6, 3.4), t2 = t + rnd(-0.7, 0.7); c.beginPath(); c.arc(px + Math.cos(t2) * d2, py + Math.sin(t2) * d2, rnd(0.6, r * 0.28), 0, 7); c.fill(); }
-    } });
+  // Ink that is thrown: the first touch lands a heavy blot with drops flying out of it, and moving on throws more of them along the way.
+  splatter: { init: () => ({ far: null }), seg(c, a, b, st, e) {
+    c.fillStyle = e.color; const w = e.w;
+    if (st.far == null) { st.far = 0; throwInk(c, a.x, a.y, w, 1); }
+    st.far += dist(a, b);
+    if (st.far > w * 6) { st.far = 0; throwInk(c, b.x + rnd(-w, w) * 2, b.y + rnd(-w, w) * 2, w, Math.random() < 0.22 ? 0.7 : 0); }
   } },
   pen: { init: () => ({}), seg(c, a, b, st, e) { line(c, a, b, e.w * rnd(0.9, 1.1), e.color); } },
   brushpen: { init: () => ({ w: null }), seg(c, a, b, st, e) { const target = Math.max(e.w * 0.18, Math.min(e.w * 1.25, e.w * (1.35 - dist(a, b) / 26))); st.w = st.w == null ? e.w * 0.3 : lerp(st.w, target, 0.28); line(c, a, b, st.w, e.color); } },
@@ -471,7 +488,7 @@ export class Engine {
   }
   // How far a stretch of a stroke can reach round itself: drops fly, sponges and washes spread.
   _reach(a, b) {
-    const w = this.size() * 1.7, m = Math.ceil(this.toolId === 'splatter' ? w * 3 + 10 : this.toolId === 'sponge' ? w * 1.1 + 8 : this.toolId === 'water' ? w + 10 : w * 0.62 + 8);
+    const w = this.size() * 1.7, m = Math.ceil(this.toolId === 'splatter' ? w * 11.5 + 10 : this.toolId === 'sponge' ? w * 1.1 + 8 : this.toolId === 'water' ? w + 10 : w * 0.62 + 8);
     const r = { x0: Math.floor(Math.min(a.x, b.x) - m), y0: Math.floor(Math.min(a.y, b.y) - m), x1: Math.ceil(Math.max(a.x, b.x) + m), y1: Math.ceil(Math.max(a.y, b.y) + m) };
     return this.sym ? join(r, { x0: W - r.x1, y0: r.y0, x1: W - r.x0, y1: r.y1 }) : r;
   }

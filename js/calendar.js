@@ -3,7 +3,7 @@
 import { getLang } from './i18n.js';
 import { store } from './store.js';
 
-export const HOLIDAY_SETS = [['il', 'ישראל והלוח העברי', ''], ['us', 'ארצות הברית', ''], ['christian', 'חגים נוצריים', ''], ['muslim', 'חגים מוסלמיים', 'לפי לוח אום אל־קורא. ייתכן הפרש של יום מהמועד בפועל']];
+export const HOLIDAY_SETS = [['us', 'ארצות הברית', ''], ['christian', 'חגים נוצריים', ''], ['il', 'חגים יהודיים', ''], ['muslim', 'חגים מוסלמיים', 'לפי לוח אום אל־קורא. ייתכן הפרש של יום מהמועד בפועל']];
 const DAY = 86400000, at = (y, m, d) => new Date(y, m, d, 12); // noon, clear of clock changes
 const heb = new Intl.DateTimeFormat('en-u-ca-hebrew', { day: 'numeric', month: 'long' });
 const hij = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric' });

@@ -3,6 +3,7 @@
 import { saveImage } from './native.js';
 import { tr } from './i18n.js';
 import { h, svg, sheet, closeSheet, ask, toast, NOT_SAVED, confirmSheet } from './ui.js';
+import { wheelSheet, myColors } from './wheel.js';
 import { store, isCover } from './store.js';
 import { guide } from './guide.js';
 import { workshop, stepPicture } from './workshops.js';
@@ -159,7 +160,10 @@ export async function openStudio(root, page, { onExit }) {
   // ---- tray ----
   const tray = h('div', { class: 'tray' });
   const paperOf = { strip: 'w-dots', other: 'kraft' }; // washi and paper each remember their own last choice
+  const told = new Set(), tip = h('div', { class: 'tip', role: 'status' }); let tipTimer;
+  const say = (id) => { clearTimeout(tipTimer); tip.classList.remove('show'); if (!HINTS[id] || told.has(id)) return; told.add(id); tip.textContent = tr(HINTS[id]); tip.classList.add('show'); tipTimer = setTimeout(() => tip.classList.remove('show'), 6000); };
   function setTool(id, quiet) {
+    if (!quiet) say(id);
     lastTool.set(eng.ids[eng.active], id);
     if (id.startsWith('text:')) {
       textStyle = id.slice(5); eng.setTool('text'); paintTray();
@@ -247,7 +251,7 @@ export async function openStudio(root, page, { onExit }) {
         h('button', { class: 'btn', onclick: () => { r = whole(); mode = 'free'; ratio = null; shape = null; paint(); draw(); } }, 'כל התמונה'),
         h('button', { class: 'btn primary', onclick: () => { const all = !shape && r.w > SW - 1 && r.h > SH - 1; closeSheet(); eng.cropPiece(all ? null : r, shape); paintTray(); } }, 'לחתוך'))));
   }
-  let custom = null; // a colour mixed by hand
+  let custom = (await myColors())[0] || null; // the last colour from the wheel
   let stickerCat = 0, stickerId = null;
   const paperFam = { strip: 3, other: 0 }; // washi opens on the tapes, the rest on plain papers
   const HAND = 'M9 11V5.5a1.5 1.5 0 013 0V10m0-1.5a1.5 1.5 0 013 0V11m0-1a1.5 1.5 0 013 0v4.5c0 3.6-2.2 6-5.6 6-2.6 0-4-1-5.3-3.2L4.6 13.4c-.9-1.6 1.2-2.8 2.3-1.4L9 14.5V11M4 7V4h3M20 7V4h-3';
@@ -261,12 +265,12 @@ export async function openStudio(root, page, { onExit }) {
   // Every list stays where it was scrolled to, also when the tray is drawn again or gives way to a thing in hand.
   const scrolls = new Map(), rowKey = (el) => [el.getAttribute('aria-label'), el.classList.contains('tools') ? eng.ids[eng.active] : el.classList.contains('cats') ? '' : el.dataset.set || ''].join('|');
   const rowsOf = () => tray.querySelectorAll('.picker, .tools, .tin');
-  let trayKey = null;
+  let trayKey = null; const groupOf = new Map(); // tool -> the tab that was left open for it
   const fill = (key, ...kids) => {
     if (trayKey) scrolls.set(trayKey, tray.scrollTop);
     tray.replaceChildren(...kids.flat().filter(Boolean));
     for (const el of rowsOf()) { const k = el._key = rowKey(el), at = scrolls.get(k); if (at) el.scrollLeft = at; else { const on = el.querySelector('.on'); if (on && el.scrollWidth > el.clientWidth) { const a = on.getBoundingClientRect(), b = el.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) el.scrollLeft += (a.left + a.right - b.left - b.right) / 2; } } }
-    trayKey = key; tray.scrollTop = scrolls.get(key) || 0;
+    tray.classList.toggle('piece', key === 'piece'); if (key === 'piece') tip.classList.remove('show'); trayKey = key; tray.scrollTop = scrolls.get(key) || 0;
   };
   tray.addEventListener('scroll', (e) => { if (e.target._key) scrolls.set(e.target._key, e.target.scrollLeft); }, true);
   const NAMES = { stroke: 'קו או משיחת צבע', stamp: 'חותמת', paper: 'נייר', tape: 'וואשי', punch: 'צורה מנייר', sticker: 'מדבקה', photo: 'תמונה', word: 'מילה' };
@@ -289,7 +293,7 @@ export async function openStudio(root, page, { onExit }) {
         p.kind === 'word' ? act('M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3', 'לשנות את המילה', async () => { const t = await ask('מה לכתוב?', { value: p.word, ok: 'לשמור' }); if (t && eng.piece === p) eng.rewrite(t); }) : null),
       row(h('label', { class: 'slider' }, 'גודל', sliders.s), h('label', { class: 'slider' }, 'סיבוב', sliders.r)),
       row(h('label', { class: 'slider' }, 'אטימות', range({ class: 'even', min: 5, max: 100, step: 5, value: Math.round(p.a * 100), 'aria-label': 'אטימות באחוזים' }, (v) => { p.a = v / 100; pct.textContent = v + '%'; })), pct),
-      row(h('button', { class: 'btn', onclick: () => eng.cancelPiece() }, 'ביטול'), h('button', { class: 'btn primary', onclick: () => eng.glue() }, p.fresh ? 'להדביק' : 'סיום')));
+      h('div', { class: 'piece-row piece-end' }, h('button', { class: 'btn', onclick: () => eng.cancelPiece() }, 'ביטול'), h('button', { class: 'btn primary', onclick: () => eng.glue() }, p.fresh ? 'להדביק' : 'סיום')));
   }
   function paintTray() {
     if (eng.piece) { paintPiece(); return; }
@@ -299,46 +303,54 @@ export async function openStudio(root, page, { onExit }) {
       h('button', { class: 'eye', 'aria-pressed': String(!shown), onclick: () => { eng.toggleVis(eng.active); makeRoom(); paintLayers(); paintTray(); } }, svg(shown ? EYE : EYE_OFF, 18), shown ? 'להסתיר' : 'להציג')));
     rows.push(h('div', { class: 'tools', role: 'toolbar', 'aria-label': 'כלים' }, ...L.tools.map((id) => h('button', { class: 'tool' + (id === cur ? ' on' : ''), 'aria-pressed': String(id === cur), onclick: () => setTool(id) }, sample(id), h('span', { class: 'tool-name' }, toolName(id))))));
     if (HINTS[eng.toolId]) rows.push(h('span', { class: 'hint' }, HINTS[eng.toolId]));
+    // What goes with the tool, in groups. On a phone the tray keeps one height, so the page does too, and groups that do not fit together are small tabs.
+    const groups = [], grp = (name, ...els) => groups.push([name, els]);
     // pickers
     if (eng.kinds[eng.active] === 1 && t.kind === 'brush') {
-      rows.push(sec('דרך שבלונה'), h('div', { class: 'picker', 'aria-label': 'שבלונות' },
+      grp('שבלונה', sec('דרך שבלונה'), h('div', { class: 'picker', 'aria-label': 'שבלונות' },
         h('button', { class: 'pick text' + (!eng.stencil ? ' on' : ''), onclick: () => { eng.setStencil(null); paintTray(); } }, 'בלי שבלונה'),
         ...STENCILS.map((s) => h('button', { class: 'pick' + (eng.stencil && eng.stencil.id === s.id ? ' on' : ''), 'aria-label': tr('שבלונת {n}', { n: tr(s.name) }), title: s.name, onclick: () => { eng.setStencil(s.id); paintTray(); } }, pic('stencil ' + s.id, () => stencilThumb(s.id))))));
     }
     if (t.kind === 'stamp') {
       const turn = (el) => { el.style.transform = `rotate(${eng.stampAngle}rad)`; return el; };
       const picks = h('div', { class: 'picker', 'aria-label': 'חותמות' }, ...STAMPS.map((s) => h('button', { class: 'pick light' + (eng.stampId === s.id ? ' on' : ''), 'aria-label': tr('חותמת {n}', { n: tr(s.name) }), title: s.name, onclick: () => { eng.stampId = s.id; paintTray(); } }, turn(pic('stamp ' + s.id, () => stampThumb(s))))));
-      rows.push(sec('איזו חותמת'), picks, sec('סיבוב'), h('label', { class: 'slider' }, svg('M20 12a8 8 0 11-3-6.2M20 4v4h-4', 18), h('input', { type: 'range', class: 'even', min: -180, max: 180, step: 5, value: Math.round(eng.stampAngle * 57.2958), 'aria-label': 'סיבוב החותמת', oninput: (e) => { eng.stampAngle = e.target.value / 57.2958; picks.querySelectorAll('canvas, img').forEach(turn); } }),
+      grp('חותמת', sec('איזו חותמת'), picks, sec('סיבוב'), h('label', { class: 'slider' }, svg('M20 12a8 8 0 11-3-6.2M20 4v4h-4', 18), h('input', { type: 'range', class: 'even', min: -180, max: 180, step: 5, value: Math.round(eng.stampAngle * 57.2958), 'aria-label': 'סיבוב החותמת', oninput: (e) => { eng.stampAngle = e.target.value / 57.2958; picks.querySelectorAll('canvas, img').forEach(turn); } }),
         h('button', { class: 'mini-btn', onclick: () => { eng.stampAngle = 0; paintTray(); } }, 'ישר')));
     }
-    if (t.kind === 'punch') rows.push(sec('איזו צורה'), h('div', { class: 'picker', 'aria-label': 'צורות' }, ...PUNCHES.map(([id, name]) => h('button', { class: 'pick light' + (eng.punchShape === id ? ' on' : ''), 'aria-label': name, title: name, onclick: () => { eng.punchShape = id; paintTray(); } }, pic('punch ' + id, () => punchIcon(id))))));
+    if (t.kind === 'punch') grp('צורה', sec('איזו צורה'), h('div', { class: 'picker', 'aria-label': 'צורות' }, ...PUNCHES.map(([id, name]) => h('button', { class: 'pick light' + (eng.punchShape === id ? ' on' : ''), 'aria-label': name, title: name, onclick: () => { eng.punchShape = id; paintTray(); } }, pic('punch ' + id, () => punchIcon(id))))));
     if (['lasso', 'punch', 'strip'].includes(t.kind)) {
       const slot = t.kind === 'strip' ? 'strip' : 'other', fam = PAPER_FAMILIES[paperFam[slot]], all = getPapers();
-      rows.push(sec(t.kind === 'strip' ? 'איזה טייפ או נייר' : 'מאיזה נייר'),
+      grp(t.kind === 'strip' ? 'טייפ' : 'נייר', sec(t.kind === 'strip' ? 'איזה טייפ או נייר' : 'מאיזה נייר'),
         h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי נייר' }, ...PAPER_FAMILIES.map(([name], i) => h('button', { class: 'pick text' + (i === paperFam[slot] ? ' on' : ''), role: 'tab', 'aria-selected': String(i === paperFam[slot]), onclick: () => { paperFam[slot] = i; paintTray(); } }, name))),
         h('div', { class: 'picker', 'aria-label': 'ניירות', 'data-set': slot + paperFam[slot] }, ...fam[1].map((id) => all.find((p) => p.id === id)).filter(Boolean).map((p) => h('button', { class: 'pick paper' + (eng.paperId === p.id ? ' on' : ''), 'aria-label': p.name, title: p.name, onclick: () => { eng.paperId = paperOf[slot] = p.id; paintTray(); } }, pic('paper ' + p.id, () => p.url || (p.url = p.tile.toDataURL()))))));
     }
     if (t.kind === 'sticker') {
-      rows.push(sec('איזו מדבקה'), h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי מדבקות' }, ...STICKERS.map((cat, i) => h('button', { class: 'pick text' + (i === stickerCat ? ' on' : ''), role: 'tab', 'aria-selected': String(i === stickerCat), onclick: () => { stickerCat = i; paintTray(); } }, cat.name))),
-        h('div', { class: 'picker', 'aria-label': 'מדבקות', 'data-set': stickerCat }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': tr('מדבקה: {n}', { n: tr(name) }), title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id, bare); eng.placeSticker(stickerCanvas(id, bare)); } }, pic('sticker ' + id + bare + getLang(), () => stickerUrl(id, bare))))),
-        h('div', { class: 'chips edge', role: 'group', 'aria-label': 'שוליים של המדבקה' }, ...[[false, 'עם שוליים לבנים'], [true, 'בלי שוליים']].map(([v, name]) => h('button', { class: 'chip small' + (bare === v ? ' on' : ''), 'aria-pressed': String(bare === v), onclick: () => { bare = v; store.setMeta('stickeredge', v ? 'bare' : 'edge'); if (stickerId) eng.sticker = () => stickerCanvas(stickerId, bare); paintTray(); } }, name))));
+      grp('מדבקה', sec('איזו מדבקה'), h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי מדבקות' }, ...STICKERS.map((cat, i) => h('button', { class: 'pick text' + (i === stickerCat ? ' on' : ''), role: 'tab', 'aria-selected': String(i === stickerCat), onclick: () => { stickerCat = i; paintTray(); } }, cat.name))),
+        h('div', { class: 'picker', 'aria-label': 'מדבקות', 'data-set': stickerCat }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': tr('מדבקה: {n}', { n: tr(name) }), title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id, bare); eng.placeSticker(stickerCanvas(id, bare)); } }, pic('sticker ' + id + bare + getLang(), () => stickerUrl(id, bare))))));
+      grp('שוליים', h('div', { class: 'chips edge', role: 'group', 'aria-label': 'שוליים של המדבקה' }, ...[[false, 'עם שוליים לבנים'], [true, 'בלי שוליים']].map(([v, name]) => h('button', { class: 'chip small' + (bare === v ? ' on' : ''), 'aria-pressed': String(bare === v), onclick: () => { bare = v; store.setMeta('stickeredge', v ? 'bare' : 'edge'); if (stickerId) eng.sticker = () => stickerCanvas(stickerId, bare); paintTray(); } }, name))));
     }
     if (t.kind === 'photo') rows.push(h('div', { class: 'piece-row start' }, h('button', { class: 'btn primary', onclick: () => pickPhoto(false) }, 'מהגלריה או מקובץ'), h('button', { class: 'btn', onclick: () => pickPhoto(true) }, 'לצלם עכשיו')));
     if (t.kind === 'text') rows.push(h('div', { class: 'piece-row' }, h('button', { class: 'btn primary', onclick: () => setTool(cur) }, 'לכתוב מילה')));
     // size, then colour
+    const look = [];
     if (t.size) {
       const size = h('label', { class: 'slider' }, h('i', { class: 'sz small' }), h('input', { type: 'range', min: 0, max: 100, value: Math.round(eng.size01() * 100), 'aria-label': 'גודל הכלי', oninput: (e) => eng.setSize01(e.target.value / 100) }), h('i', { class: 'sz big' }));
-      rows.push(sec('גודל'), t.kind !== 'brush' ? size : h('div', { class: 'piece-row' }, size,
+      look.push(sec('גודל'), t.kind !== 'brush' ? size : h('div', { class: 'piece-row' }, size,
         h('button', { class: 'mini-btn rule' + (eng.ruler ? ' on' : ''), 'aria-pressed': String(eng.ruler), title: 'קו ישר עם סרגל', onclick: () => { eng.ruler = !eng.ruler; paintTray(); if (eng.ruler) toast(eng.dotted && eng.snap ? 'גוררים מנקודה לנקודה, והקו יוצא ישר ונצמד לנקודות' : 'גוררים מנקודה לנקודה, והקו יוצא ישר'); } }, svg(RULER, 17), 'סרגל')));
     }
     const usesColor = (t.kind === 'brush' && !t.fixed) || t.kind === 'stamp' || t.kind === 'text';
     if (usesColor) {
       const cols = [...PALETTES[palette].colors, INK, '#FFFDF9'], pick = (c) => { eng.color = c; paintTray(); };
-      rows.push(sec('צבע'), h('div', { class: 'tin-row' },
+      look.push(sec('צבע'), h('div', { class: 'tin-row' },
         h('div', { class: 'tin' }, ...cols.map((c) => h('button', { class: 'pan' + (eng.color === c ? ' on' : ''), 'aria-label': tr('צבע {c}', { c }), 'aria-pressed': String(eng.color === c), style: { backgroundImage: `url(${panPicture(c)})` }, onclick: () => pick(c) })),
-          h('label', { class: 'pan mix' + (custom && eng.color === custom ? ' on' : ''), style: custom ? { backgroundImage: `url(${panPicture(custom)})` } : {} }, custom ? null : h('span', {}, 'צבע משלי'),
-            h('input', { type: 'color', value: custom || '#35B8B0', 'aria-label': 'צבע משלי', oninput: (e) => { eng.color = e.target.value; }, onchange: (e) => { custom = e.target.value; pick(custom); } }))),
+          h('button', { class: 'pan mix' + (custom && eng.color === custom ? ' on' : ''), 'aria-label': 'גלגל הצבעים', title: 'גלגל הצבעים', onclick: () => wheelSheet(eng.color, (c) => { custom = c; pick(c); }) }, h('i', { class: 'mix-wheel' }), h('span', {}, 'גלגל הצבעים'), custom ? h('i', { class: 'mix-now', style: { background: custom } }) : null)),
         h('button', { class: 'palette-btn', onclick: () => { palette = (palette + 1) % PALETTES.length; store.setMeta('palette', palette); eng.color = PALETTES[palette].colors[0]; paintTray(); toast(tr('פלטת {n}', { n: tr(PALETTES[palette].name) })); } }, svg('M7 7h11l-3-3M17 17H6l3 3', 16), 'פלטה אחרת')));
+    }
+    if (look.length) grp(t.size && usesColor ? 'גודל וצבע' : t.size ? 'גודל' : 'צבע', ...look);
+    if (groups.length) {
+      const at = Math.max(0, groups.findIndex(([name]) => name === groupOf.get(eng.toolId)));
+      if (groups.length > 1) rows[0].querySelector('span').after(h('div', { class: 'tray-tabs', role: 'tablist' }, ...groups.map(([name], i) => h('button', { class: i === at ? 'on' : '', role: 'tab', 'aria-selected': String(i === at), onclick: () => { groupOf.set(eng.toolId, name); paintTray(); } }, name))));
+      groups.forEach(([, els], i) => rows.push(h('div', { class: 'grp' + (i === at ? ' on' : '') }, ...els)));
     }
     if (eng.active + 1 < eng.ids.length) rows.push(h('button', { class: 'next-layer', onclick: () => goLayer(eng.active + 1) }, tr('הלאה, לשכבת {n}', { n: tr(KINDS[eng.kinds[eng.active + 1]].name) }), svg('M15 5l-7 7 7 7', 16)));
     fill(eng.ids[eng.active] + eng.toolId, rows);
@@ -398,7 +410,7 @@ export async function openStudio(root, page, { onExit }) {
         n ? h('button', { class: 'mini-btn', onclick: () => move(-1) }, 'הקודם') : h('button', { class: 'mini-btn', onclick: () => close('הסדנה נסגרה. העמוד נשאר ביומן.') }, 'לסגור את הסדנה')));
   }
   if (lesson) { readyStep(); paintLesson(); }
-  root.replaceChildren(h('div', { class: 'studio' }, bar, strip, stage, tray));
+  root.replaceChildren(h('div', { class: 'studio' }, bar, strip, stage, tray, tip));
   ro.observe(stage); fit(); paintLayers(); paintTray(); paintBar();
   if (!lesson) guide('studio', [['.layers', 'כל לשונית היא שכבה: רקע, טקסטורה, קולאז׳, סימנים ומילים. עובדים על שכבה אחת בכל פעם.'], ['.tools', 'בוחרים כלי, ומציירים באצבע ישר על העמוד.'], ['.pick-card', 'משהו לא יצא טוב? בוחרים כאן, נוגעים בפרט בעמוד, ואז מגדילים, מזיזים, מעלים מעל אחרים או מוחקים.'], ['.tin-row', 'כאן בוחרים צבע. הכפתור שלידו מחליף פלטה.'], ['.bb-undo', 'טעות? ביטול מחזיר צעד אחד אחורה.'], ['.bar-back', 'העמוד נשמר לבד. מכאן חוזרים ליומן.']]);
   return { eng, flush: () => { clearTimeout(timer); return save(); }, destroy: async () => { ro.disconnect(); clearTimeout(timer); clearTimeout(roomTimer); await save(); } };

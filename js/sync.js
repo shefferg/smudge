@@ -75,7 +75,7 @@ async function work(cloud, { mayTouch = () => true, onStep = () => {} } = {}) {
     const jf = files.get('j.' + J); if (!j && !jf) continue; // still on its way from another device
     const was = S.journals[J]; let theirs = null;
     if (jf && (!was || was.rev !== jf.rev)) theirs = JSON.parse(await (await cloud.read(jf)).text());
-    if (!j) { j = { id: 'j' + uid(), name: theirs.name, lang: theirs.lang, created: theirs.created }; const now = await store.journals(); now.push(j); await store.saveJournals(now); await store.setJmeta('guide', { off: true }, j.id); }
+    if (!j) { j = { id: 'j' + uid(), name: theirs.name, lang: theirs.lang, created: theirs.created, ...(theirs.lock && { lock: theirs.lock }) }; const now = await store.journals(); now.push(j); await store.saveJournals(now); await store.setJmeta('guide', { off: true }, j.id); }
 
     // ---- pages ----
     const mine = await pagesOf(j);
@@ -120,7 +120,7 @@ async function work(cloud, { mayTouch = () => true, onStep = () => {} } = {}) {
     // ---- the journal's own details: name, order of the pages, cover, events ----
     const now = await pagesOf(j), idOf = new Map([...now].map(([sid, p]) => [sid, p.id])), sidBy = new Map([...now].map(([sid, p]) => [p.id, sid]));
     const cur = (await store.journals()).find((x) => x.id === j.id); if (!cur) continue;
-    const ours = { name: cur.name, lang: cur.lang, created: cur.created, order: ((await store.jmeta('order', j.id)) || []).filter((id) => sidBy.has(id)).map((id) => sidBy.get(id)), index: Object.fromEntries([...now].map(([sid, p]) => [sid, `${p.created}-${p.kind}`])) };
+    const ours = { name: cur.name, lang: cur.lang, created: cur.created, lock: cur.lock || null, order: ((await store.jmeta('order', j.id)) || []).filter((id) => sidBy.has(id)).map((id) => sidBy.get(id)), index: Object.fromEntries([...now].map(([sid, p]) => [sid, `${p.created}-${p.kind}`])) };
     for (const [sid] of now) if (sid !== 'cover' && !ours.order.includes(sid) && !(theirs && (theirs.order || []).includes(sid))) ours.order.push(sid);
     for (const k of SETTINGS) { const v = await store.jmeta(k, j.id); if (v !== undefined) ours[k] = v; }
     const base = was && JSON.parse(was.json); let next = ours;
@@ -129,7 +129,7 @@ async function work(cloud, { mayTouch = () => true, onStep = () => {} } = {}) {
       const all = [...new Set([...next.order, ...ours.order])].filter((s) => now.has(s) && s !== 'cover'); next.order = all; next.index = ours.index;
       await store.setJmeta('order', all.map((s) => idOf.get(s)), j.id);
       for (const k of SETTINGS) if (next[k] !== undefined && !same(next[k], ours[k])) await store.setJmeta(k, next[k], j.id);
-      if (next.name !== cur.name) { const l2 = await store.journals(); l2.find((x) => x.id === j.id).name = next.name; await store.saveJournals(l2); }
+      if (next.name !== cur.name || !same(next.lock, cur.lock)) { const l2 = await store.journals(), it = l2.find((x) => x.id === j.id); it.name = next.name; if (next.lock) it.lock = next.lock; else delete it.lock; await store.saveJournals(l2); }
     }
     const json = stable(next); let rev = jf && jf.rev;
     if (!jf || stable(theirs || base) !== json) rev = await put('j.' + J, new Blob([json], { type: 'application/json' }));
