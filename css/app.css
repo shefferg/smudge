@@ -34,7 +34,7 @@ p { margin: 0; }
 .home-head { width: 100%; max-width: 620px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 8px; }
 .wordmark { font-family: var(--display); font-weight: 700; font-size: 36px; line-height: 1; letter-spacing: .02em; }
 .byline { font-size: 12px; color: #4A453F; letter-spacing: .06em; margin-inline-start: 8px; }
-.book { position: relative; margin-top: 18px; width: min(88vw, 520px, calc((100dvh - 230px) * .714)); aspect-ratio: 1000 / 1400; perspective: 1700px; }
+.book { position: relative; margin-top: 18px; width: min(88vw, 520px, max(170px, calc((100dvh - 270px) * .714))); aspect-ratio: 1000 / 1400; perspective: 1700px; }
 /* the back cover peeking out, and the stack of pages under the open one */
 .book::before { content: ""; position: absolute; inset: -5px -4px -9px -11px; border-radius: 18px 5px 5px 18px; background: var(--cover, #26354F); box-shadow: 0 22px 34px rgba(30, 26, 20, .38), 0 3px 6px rgba(30, 26, 20, .3); }
 .leaf-slot { touch-action: none; position: absolute; inset: 0; border-radius: 14px 3px 3px 14px; background: var(--paper);
@@ -662,3 +662,31 @@ video.ws-pic { background: #1E1D1C; object-fit: contain; }
 .byline { white-space: nowrap; }
 .head-actions { flex: none; }
 @media (max-width: 520px) { .home-head > div:first-child { display: flex; flex-direction: column; min-width: 0; } .home-head .byline { margin-inline-start: 1px; font-size: 11px; } .home-head .wordmark { font-size: 32px; } .head-actions .bar-btn { max-width: 74px; } }
+
+/* ---------- the shelf in tabs: divider tabs over one sheet of paper, always exactly one screen ---------- */
+.shelf { height: 100%; min-height: 0; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.shelf .home-head, .shelf-tabs, .shelf-panel { flex: none; width: calc(100% - 24px); max-width: 900px; }
+.shelf .home-head { padding: 0 4px; min-height: 48px; }
+.shelf-tabs { display: flex; gap: 5px; padding: 0 12px; margin-top: 10px; }
+.shelf-tab { flex: 0 1 auto; min-height: 46px; padding: 0 20px; display: flex; align-items: center; justify-content: center; white-space: nowrap; border-radius: 12px 12px 0 0; font-family: var(--display); font-size: 23px; font-weight: 700; color: var(--ink); text-decoration: none; background: #DDD3C2; box-shadow: inset 0 -5px 6px -5px rgba(30, 26, 20, .3); }
+.shelf-tab.on { background: var(--ground); box-shadow: none; }
+.shelf .shelf-panel { flex: 1; min-height: 0; background: var(--ground); border-radius: 14px; box-shadow: 0 10px 22px rgba(30, 26, 20, .24); padding: 20px 20px 10px; display: flex; flex-direction: column; align-items: center; }
+.leafed { flex: 1; min-height: 0; width: 100%; display: grid; justify-content: center; align-content: start; overflow: hidden; }
+.leafed .ws-text b { line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.leafed .ws-card img { transform: none; display: block; box-shadow: 0 3px 8px rgba(30, 26, 20, .28); }
+.leafed .shelf-book { box-shadow: 0 5px 11px rgba(30, 26, 20, .32); }
+.leafed .shelf-new { width: 100%; }
+.leafed-nav { flex: none; display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 14px; }
+.leafed-nav[hidden] { display: none; }
+.leafed-nav .turn-btn:disabled { opacity: .35; }
+.shelf .shelf-empty { margin: 0 0 14px; }
+.about-tab { margin: auto; max-width: 30em; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; font-size: 17px; line-height: 1.5; }
+.about-tab p { margin: 0; }
+@media (max-width: 520px) { .shelf-tabs { padding: 0 6px; } .shelf-tab { flex: 1 1 auto; padding: 0 8px; font-size: 21px; } .shelf .shelf-panel { padding: 16px 14px 8px; } }
+@media (max-height: 480px) { .shelf-tabs { margin-top: 2px; } .shelf-tab { min-height: 38px; } .shelf .home-head { min-height: 36px; } .shelf .shelf-panel { padding-top: 12px; } }
+.leafed.low .shelf-item, .leafed.low .ws-card { flex-direction: row; align-items: center; }
+.leafed.low .shelf-book, .leafed.low .shelf-new, .leafed.low .ws-face { width: var(--card); flex: none; }
+.leafed.low .shelf-meta { flex: 1; flex-direction: column; align-items: flex-start; gap: 8px; }
+.leafed.low .shelf-meta > span { max-width: 100%; }
+.leafed.low .cover-label { transform: rotate(-2deg) scale(.78); }
+@media (max-width: 520px) { .book { width: min(88vw, max(170px, calc((100dvh - 318px) * .714))); } } /* the links under the book take two rows here */

@@ -359,12 +359,12 @@ async function home() {
     label, h('div', { class: 'book-nav' }, prev, mid, next), links));
   await show(0);
 }
+const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפי יומן ועמודי יצירה באותה מחברת.'),
+  h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
+const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 function about() {
-  sheet('Smudge', h('div', { class: 'ask' },
-    h('p', {}, 'יומן שהוא גם סטודיו: דפי יומן ועמודי יצירה באותה מחברת.'),
-    h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.'),
-    !document.querySelector('.shelf') ? h('button', { class: 'btn', onclick: async () => { await resetGuide(); closeSheet(); toast('בועיות העזרה יופיעו שוב'); route(); } }, 'להראות שוב את בועיות העזרה') : null,
-    h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page')));
+  sheet('Smudge', h('div', { class: 'ask' }, ...aboutLines(),
+    h('button', { class: 'btn', onclick: async () => { await resetGuide(); closeSheet(); toast('בועיות העזרה יופיעו שוב'); route(); } }, 'להראות שוב את בועיות העזרה'), aboutLink()));
 }
 
 // ---------- a journal page ----------
@@ -572,22 +572,61 @@ async function shelf() {
         h('span', {}, h('b', { dir: 'auto' }, raw(j.name)), h('small', {}, `${lang} · ${n === 0 ? tr('ריק') : n === 1 ? tr('עמוד אחד') : tr('{n} עמודים', { n })}`)),
         h('button', { class: 'icon-btn shelf-more', title: 'אפשרויות', 'aria-label': tr('אפשרויות ליומן {n}', { n: j.name }), onclick: () => journalSheet(j, list) }, svg('M5 12h.01M12 12h.01M19 12h.01', 22, 'stroke-width="3"'))));
   }));
+  // Three tabs, each of them one screen: what does not fit is on the next leaf, so nothing here scrolls.
+  const tab = SHELF_TABS.find((t) => t.hash === location.hash) || SHELF_TABS[0];
+  const area = h('div', { class: 'leafed' }), nav = h('div', { class: 'leafed-nav' });
+  const body = tab.id === 'about' ? [h('div', { class: 'about-tab' }, h('span', { class: 'wordmark' }, 'Smudge'), ...aboutLines(), aboutLink())]
+    : [tab.id === 'journals' && !list.length ? h('p', { class: 'shelf-empty' }, 'עוד אין כאן יומן. פותחים אחד, ומתחילים.') : null, area, nav];
   app.replaceChildren(h('main', { class: 'desk shelf' },
     h('header', { class: 'home-head' }, h('div', {}, h('span', { class: 'wordmark' }, 'Smudge'), h('span', { class: 'byline' }, 'מבית Page By Page')),
-      h('span', { class: 'head-actions' }, list.length ? h('button', { class: 'bar-btn', onclick: () => searchSheet(null) }, svg(GLASS, 20), 'חיפוש') : null, h('button', { class: 'icon-btn', 'aria-label': 'על האפליקציה', onclick: about }, svg('M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z')))),
-    h('h1', { class: 'shelf-title' }, 'היומנים שלי'),
-    list.length ? null : h('p', { class: 'shelf-empty' }, 'עוד אין כאן יומן. פותחים אחד, ומתחילים.'),
-    h('div', { class: 'shelf-grid' }, ...cards,
-      h('button', { class: 'shelf-new', onclick: () => newJournalSheet(list) }, svg('M12 5v14M5 12h14', 30), h('b', {}, 'יומן חדש'))),
-    h('h2', { class: 'shelf-title' }, 'סדנאות'),
-    h('p', { class: 'shelf-sub' }, 'שיעורים קצרים, צעד אחרי צעד. קוראים, ואז עושים על עמוד אמיתי ביומן.'),
-    h('div', { class: 'ws-grid' }, ...WORKSHOPS.map((w) => h('a', { class: 'ws-card', href: '#/w/' + w.id },
-      h('span', { class: 'ws-face' }, h('img', { src: stepPicture(w, undefined, getLang()), alt: '', loading: 'lazy', draggable: 'false' }), w.film ? h('i', { class: 'ws-play' }, svg('M8 5l11 7-11 7z', 16)) : null),
-      h('span', {}, h('b', {}, w.title), h('small', {}, w.sub), h('small', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length }))))))));
+      h('span', { class: 'head-actions' }, list.length ? h('button', { class: 'bar-btn', onclick: () => searchSheet(null) }, svg(GLASS, 20), 'חיפוש') : null)),
+    h('nav', { class: 'shelf-tabs' }, ...SHELF_TABS.map((t) => h('a', { class: 'shelf-tab' + (t === tab ? ' on' : ''), href: t.hash, 'aria-current': t === tab ? 'page' : null }, t.name))),
+    h('section', { class: 'shelf-panel' }, ...body)));
+  if (tab.id === 'journals') {
+    const fresh = h('button', { class: 'shelf-new', onclick: () => newJournalSheet(list) }, svg('M12 5v14M5 12h14', 30), h('b', {}, 'יומן חדש'));
+    leafed(tab, area, nav, cards, () => 54, fresh);
+  } else if (tab.id === 'workshops') {
+    leafed(tab, area, nav, WORKSHOPS.map((w) => h('a', { class: 'ws-card', href: '#/w/' + w.id },
+      h('span', { class: 'ws-face' }, h('img', { src: stepPicture(w, undefined, getLang()), alt: '', draggable: 'false' }), w.film ? h('i', { class: 'ws-play' }, svg('M8 5l11 7-11 7z', 16)) : null),
+      h('span', { class: 'ws-text' }, h('b', {}, w.title), h('small', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length }))))), () => 74);
+  }
+}
+const SHELF_TABS = [{ id: 'journals', hash: '#/shelf', name: 'היומנים שלי', at: 0 }, { id: 'workshops', hash: '#/workshops', name: 'סדנאות', at: 0 }, { id: 'about', hash: '#/about', name: 'אודות', at: 0 }];
+// Cards laid out to fill the area without going over it. `under`: the height of the writing under a card.
+// `last`: a card that closes every leaf. tab.at remembers the first card shown, so a resize or a return keeps the place.
+function leafed(tab, area, nav, cards, under, last) {
+  const extra = last ? 1 : 0;
+  const lay = () => {
+    const w = area.clientWidth, hh = area.clientHeight; if (!w || !hh) return;
+    const gap = w < 480 ? 16 : 22, need = cards.length + extra, low = hh < 260, side = low ? 118 : 0, below = low ? 0 : under(); let best = null; // low: a phone on its side, where the writing goes beside the card
+    area.classList.toggle('low', low);
+    for (let cols = 1; cols <= 7; cols++) for (let rows = 1; rows <= 4; rows++) {
+      const size = Math.floor(Math.min(210, (w - gap * (cols - 1)) / cols - side, ((hh - 8 - gap * (rows - 1)) / rows - below) / 1.4)), holds = Math.min(need, cols * rows);
+      if (size < 40 || cols * rows < 1 + extra) continue;
+      const ok = size >= (low ? 84 : 118); // smaller than this and a cover cannot be read
+      if (!best || (ok && !best.ok) || (ok === best.ok && (ok ? holds > best.holds || (holds === best.holds && size > best.size) : size > best.size))) best = { cols, size, holds, ok, room: cols * rows };
+    }
+    if (!best) return;
+    const per = Math.max(1, best.room - extra), leaves = Math.max(1, Math.ceil(cards.length / per)), leaf = Math.min(leaves - 1, Math.floor(tab.at / per));
+    area.style.gridTemplateColumns = `repeat(${best.cols}, ${best.size + side}px)`; area.style.setProperty('--card', best.size + 'px'); area.style.gap = gap + 'px';
+    area.replaceChildren(...cards.slice(leaf * per, (leaf + 1) * per), ...(last ? [last] : []));
+    const go = (d) => { const to = leaf + d; if (to < 0 || to >= leaves) return; tab.at = to * per; lay(); };
+    area.turn = go;
+    nav.hidden = leaves < 2;
+    nav.replaceChildren(
+      h('button', { class: 'turn-btn', disabled: leaf === 0, onclick: () => go(-1) }, svg('M9 5l7 7-7 7', 18), 'הקודם'),
+      h('span', { 'aria-live': 'polite' }, tr('{a} מתוך {n}', { a: leaf + 1, n: leaves })),
+      h('button', { class: 'turn-btn', disabled: leaf === leaves - 1, onclick: () => go(1) }, 'הבא', svg('M15 5l-7 7 7 7', 18)));
+  };
+  let x0 = null, y0 = 0;
+  area.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  area.addEventListener('touchend', (e) => { if (x0 === null) return; const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) area.turn?.((dx > 0) === isRtl() ? 1 : -1); });
+  nav.hidden = cards.length < 2; nav.style.minHeight = '44px';
+  new ResizeObserver(lay).observe(area); lay();
 }
 // ---------- a workshop: read it through, then do it on a page of a journal ----------
 async function workshopView(id) {
-  const w = workshop(id); if (!w) { location.hash = '#/shelf'; return; }
+  const w = workshop(id); if (!w) { location.hash = '#/workshops'; return; }
   const list = await store.journals(), last = await store.meta('journal'), was = list.find((j) => j.id === last) || list[0];
   setLang(was ? was.lang : deviceLang());
   const lang = getLang(), names = [...new Set(w.steps.filter((st) => st.set && st.set.tool).map((st) => tr(TOOLS[st.set.tool.split(':')[0]].name)))];
@@ -622,7 +661,7 @@ async function workshopView(id) {
   };
   const startBtn = () => h('button', { class: 'btn primary ws-start', onclick: start }, svg('M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3', 18), 'לעשות את זה ביומן שלי');
   app.replaceChildren(h('main', { class: 'ws-view' },
-    h('header', { class: 'bar' }, h('a', { class: 'bar-back', href: '#/shelf' }, svg('M9 5l7 7-7 7', 18), 'סדנאות'), h('span', { class: 'bar-title' }, w.title), h('div', { class: 'bar-actions' })),
+    h('header', { class: 'bar' }, h('a', { class: 'bar-back', href: '#/workshops' }, svg('M9 5l7 7-7 7', 18), 'סדנאות'), h('span', { class: 'bar-title' }, w.title), h('div', { class: 'bar-actions' })),
     h('div', { class: 'ws-scroll' },
       h('section', { class: 'ws-hero' },
         w.film ? h('video', { class: 'ws-pic tall', src: `workshops/media/${w.id}.mp4`, poster: stepPicture(w), controls: true, muted: true, playsinline: true, preload: 'none' }) : h('img', { class: 'ws-pic', src: stepPicture(w, undefined, lang), alt: '' }),

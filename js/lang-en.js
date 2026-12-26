@@ -544,6 +544,7 @@ export const EN = {
   "רגע קטן של שקט": "A small quiet moment", "השבוע שלי": "My week", "קפה עם חברה": "Coffee with a friend", "שמש בחלון": "Sun in the window", "סיימתי ספר": "Finished a book",
   // ---- workshops
   "סדנאות": "Workshops",
+  "אודות": "About",
   "שיעורים קצרים, צעד אחרי צעד. קוראים, ואז עושים על עמוד אמיתי ביומן.": "Short lessons, step by step. Read, then do it on a real page of your journal.",
   "{m} דקות · {n} צעדים": "{m} minutes · {n} steps",
   "מה צריך: {t}": "You will use: {t}",
