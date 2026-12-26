@@ -1,5 +1,7 @@
 // Smudge: the notebook (home), journal pages, and the way into the creation page.
 import { isApp, haptic, onBackButton, platform, saveFile } from './native.js';
+import { sync } from './sync.js';
+import { clouds, cloudOf, takeAnswer } from './clouds.js';
 import { makeBackup, readBackup, restoreBackup, twinOf, tidy } from './backup.js';
 import { h, raw, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
 import { store, uid, isCover } from './store.js';
@@ -365,7 +367,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 41, mb: 46 };
+const APK = { file: 'download/Smudge.apk', version: 42, mb: 46 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
@@ -718,7 +720,7 @@ function journalSheet(j, list) {
     h('button', { class: 'btn', onclick: () => backupNow([j]) }, 'לשמור גיבוי לקובץ'),
     h('button', { class: 'btn', onclick: async () => { const v = await ask('שם חדש ליומן', { value: j.name, ok: 'שמירה' }); if (!v) return; j.name = v; await store.saveJournals(list); const cv = await store.jmeta('cover', j.id); if (cv) { cv.name = v; await store.setJmeta('cover', cv, j.id); } shelf(); } }, 'לשנות את השם'),
     h('button', { class: 'btn danger', onclick: async () => {
-      closeSheet(); if (!(await confirmSheet('למחוק את היומן?', tr('{n} וכל העמודים שבו יימחקו מהמכשיר. אי אפשר לשחזר.', { n: j.name }), 'למחוק'))) return;
+      closeSheet(); if (!(await confirmSheet('למחוק את היומן?', tr((await store.meta('sync')) ? '{n} וכל העמודים שבו יימחקו מהמכשיר ומכל המכשירים המסונכרנים. אי אפשר לשחזר.' : '{n} וכל העמודים שבו יימחקו מהמכשיר. אי אפשר לשחזר.', { n: j.name }), 'למחוק'))) return;
       await store.delJournal(j.id); sessionStorage.removeItem('smudge-pos-' + j.id);
       if (store.journal() === j.id) store.use('main');
       shelf(); toast('היומן נמחק');
@@ -735,12 +737,52 @@ async function backupSheet() {
   const list = await store.journals(), last = await store.meta('backedup');
   const pick = h('input', { type: 'file', hidden: true, onchange: () => { if (pick.files[0]) openBackup(pick.files[0]); } });
   sheet('גיבוי', h('div', { class: 'helpers' },
-    h('p', { class: 'muted' }, 'היומנים נשמרים רק במכשיר הזה. קובץ גיבוי שומר עליהם גם אם המכשיר הולך לאיבוד, ומעביר אותם למכשיר אחר.'),
+    h('p', { class: 'muted' }, (await store.meta('sync')) ? 'קובץ גיבוי הוא עותק נוסף, שאפשר לחזור אליו.' : 'היומנים נשמרים רק במכשיר הזה. קובץ גיבוי שומר עליהם גם אם המכשיר הולך לאיבוד, ומעביר אותם למכשיר אחר.'),
     list.length ? h('button', { class: 'btn primary', onclick: () => backupNow(list) }, list.length === 1 ? 'לשמור גיבוי לקובץ' : 'לשמור גיבוי של כל היומנים') : null,
     list.length ? h('p', { class: 'muted' }, last ? tr('הגיבוי האחרון מהמכשיר הזה: {d}', { d: dayText(last) }) : 'עוד לא נשמר גיבוי מהמכשיר הזה.') : null,
     list.length > 1 ? h('p', { class: 'muted' }, 'גיבוי של יומן אחד: בשלוש הנקודות שליד היומן.') : null,
-    h('button', { class: 'btn', onclick: () => pick.click() }, 'לפתוח קובץ גיבוי'), pick));
+    h('button', { class: 'btn', onclick: () => pick.click() }, 'לפתוח קובץ גיבוי'), pick, ...(await cloudBlock())));
 }
+
+// ---------- the same journals on several devices ----------
+const CLOUD_ERRORS = { auth: 'צריך להתחבר שוב כדי להמשיך בסנכרון.', offline: 'אין רשת. הסנכרון ימשיך כשתחזור.', full: 'האחסון מלא. צריך לפנות בו מקום.', cloud: 'הסנכרון לא הצליח. ננסה שוב בהמשך.' };
+let cloudTrouble = null, lastTry = 0, syncing = false;
+async function cloudBlock() {
+  const can = clouds(), S = await store.meta('sync'), cloud = S && cloudOf(S.cloud); if (!can.length) return [];
+  const head = h('h3', { class: 'sheet-sub' }, 'סנכרון בין מכשירים');
+  if (!cloud) return [head, h('p', { class: 'muted' }, 'היומנים נשמרים גם באחסון שלך, ומופיעים בכל מכשיר שמחובר אליו. אנחנו לא רואים אותם.'),
+    ...can.map((c) => h('button', { class: 'btn', onclick: () => connectCloud(c) }, tr('לחבר את {c}', { c: c.name })))];
+  const state = cloudTrouble ? CLOUD_ERRORS[cloudTrouble] || CLOUD_ERRORS.cloud : S.last ? tr('מסונכרן עם {c}. בפעם האחרונה: {d}', { c: cloud.name, d: `${dayText(S.last)} ${new Date(S.last).toTimeString().slice(0, 5)}` }) : tr('מחובר ל-{c}', { c: cloud.name });
+  return [head, h('p', { class: 'muted' + (cloudTrouble ? ' trouble' : '') }, state),
+    h('button', { class: 'btn', onclick: async () => { if (cloudTrouble === 'auth') return connectCloud(cloud); closeSheet(); await syncNow(true); } }, cloudTrouble === 'auth' ? 'להתחבר שוב' : 'לסנכרן עכשיו'),
+    h('button', { class: 'link-btn', onclick: () => disconnectSheet(cloud) }, 'לנתק את הסנכרון')];
+}
+async function connectCloud(c) {
+  try { await c.connect(); } catch (err) { if (err.message !== 'cancelled') { console.error(err); toast('החיבור לא הצליח'); } return; }
+  await connected(c);
+}
+async function connected(c) { const S = await store.meta('sync'); if (!S || S.cloud !== c.id) await store.setMeta('sync', { cloud: c.id }); cloudTrouble = null; closeSheet(); await syncNow(true); }
+function disconnectSheet(c) {
+  const bye = async (erase) => { closeSheet(); await store.setMeta('sync', undefined); cloudTrouble = null; if (erase) { try { for (const f of await c.list()) await c.remove(f); } catch (err) { console.error(err); toast('הסנכרון נותק, אבל לא הכול נמחק מהאחסון'); return; } } await c.disconnect(); toast('הסנכרון נותק. היומנים נשארו במכשיר'); };
+  sheet('לנתק את הסנכרון?', h('div', { class: 'helpers' }, h('p', { class: 'muted' }, 'היומנים נשארים במכשיר הזה. אפשר להשאיר את העותק שבאחסון בשביל המכשירים האחרים, או למחוק אותו.'),
+    h('button', { class: 'btn', onclick: () => bye(false) }, 'לנתק ולהשאיר את העותק'), h('button', { class: 'btn danger', onclick: () => bye(true) }, 'לנתק ולמחוק את העותק')));
+}
+const openPage = () => (location.hash.match(/^#\/[ps]\/(.+)$/) || [])[1] || null; // the page being worked on: a sync never changes it under the hand
+async function syncNow(loud = false) {
+  const S = await store.meta('sync'), cloud = S && cloudOf(S.cloud); if (!cloud || syncing) return;
+  syncing = true; lastTry = Date.now(); document.documentElement.classList.add('syncing'); if (loud) toast('מסנכרנים…');
+  try {
+    const n = await sync(cloud, { mayTouch: (id) => openPage() !== id }); cloudTrouble = null;
+    if (loud || n.both) toast(n.both ? 'יש עמודים שהשתנו בשני מכשירים. שתי הגרסאות נשמרו, זו אחרי זו' : 'הכול מסונכרן');
+    if ((n.down || n.both || n.gone) && quietNow()) route();
+  } catch (err) { if (err.message !== 'stopped') { cloudTrouble = err.message; console.warn('sync', err.message, err.info || ''); if (loud || (err.message === 'full')) toast(CLOUD_ERRORS[err.message] || CLOUD_ERRORS.cloud); } }
+  finally { syncing = false; document.documentElement.classList.remove('syncing'); document.documentElement.classList.toggle('sync-trouble', cloudTrouble === 'auth' || cloudTrouble === 'full'); }
+}
+const quietNow = () => (!location.hash || location.hash === '#/' || SHELF_TABS.some((t) => t.hash === location.hash)) && !document.getElementById('overlay').classList.contains('open');
+// By itself: when the app opens or comes back to the front, and on the way back from a page. Not more than once in half a minute.
+const syncSoon = () => setTimeout(() => { if (quietNow() && !document.hidden && navigator.onLine !== false && Date.now() - lastTry > 30000) syncNow(); }, 2500);
+window.addEventListener('hashchange', syncSoon); window.addEventListener('online', syncSoon); document.addEventListener('visibilitychange', syncSoon);
+
 async function backupNow(journals) {
   const step = progress('מכינים את הגיבוי', 'אפשר להמשיך כשהפס מתמלא.');
   let file; try { file = await makeBackup(journals, step); } catch (err) { console.error(err); closeSheet(); toast('הגיבוי לא הצליח'); return; }
@@ -820,12 +862,13 @@ onBackButton(() => {
   return false;
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && current.flush) current.flush(); });
-route();
+const answer = takeAnswer(); // back from connecting to Google
+route().then(() => { if (answer) connected(cloudOf('google')); else if (answer === false) toast('החיבור לא הצליח'); else syncSoon(); });
 setTimeout(() => tidy().catch(console.error), 4000);
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !isApp) { // an app has its files with it and updates through the store
   // A new version that has taken over is loaded at the first quiet moment: on the shelf or in the closed journal, with nothing being written.
   let had = !!navigator.serviceWorker.controller, waiting = false;
-  const quiet = () => (!location.hash || location.hash === '#/' || SHELF_TABS.some((t) => t.hash === location.hash)) && !document.getElementById('overlay').classList.contains('open');
+  const quiet = quietNow;
   const swap = () => { if (waiting && quiet()) { waiting = false; location.reload(); } };
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } waiting = true; if (quiet()) swap(); else toast('יש גרסה חדשה. היא תיטען בחזרה למחברת'); });
   window.addEventListener('hashchange', () => setTimeout(swap, 60));

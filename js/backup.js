@@ -34,18 +34,25 @@ export async function makeBackup(journals, onStep = () => {}) {
     }
     out.push({ journal: j, cover: store.coverId(j.id), meta, pages });
   }
-  const head = new TextEncoder().encode(JSON.stringify({ app: 'smudge', format: FORMAT, made: Date.now(), shared, journals: out, blobs }));
+  return container({ app: 'smudge', format: FORMAT, made: Date.now(), shared, journals: out, blobs }, parts);
+}
+function container(header, parts) {
+  const head = new TextEncoder().encode(JSON.stringify(header));
   return new Blob([`${MAGIC}${FORMAT}\n${String(head.length).padStart(10, '0')}\n`, head, ...parts], { type: 'application/octet-stream' });
 }
+// Any one thing with pictures in it, as a file and back. Used for the pages that are synced between devices.
+export function encode(body) { const parts = [], blobs = [], out = pull(body, (b) => { parts.push(b); blobs.push([b.size, b.type]); return blobs.length - 1; }); return container({ app: 'smudge', format: FORMAT, body: out, blobs }, parts); }
+export async function decode(file) { const head = await readContainer(file); return push(head.body, head.picture); }
 
 // Look inside a file without changing anything. Throws 'not-ours', 'newer' or 'broken'.
-export async function readBackup(file) {
+export async function readBackup(file) { const head = await readContainer(file); if (!Array.isArray(head.journals)) throw new Error('broken'); return head; }
+async function readContainer(file) {
   const first = await file.slice(0, HEAD).text(), m = first.match(/^SMUDGE(\d+)\n/);
   if (!m) throw new Error('not-ours');
   if (+m[1] > FORMAT) throw new Error('newer');
   const len = parseInt(first.slice(8, 18), 10); let head;
   try { head = JSON.parse(await file.slice(HEAD, HEAD + len).text()); } catch (err) { throw new Error('broken'); }
-  if (!head || !Array.isArray(head.journals) || !Array.isArray(head.blobs)) throw new Error('broken');
+  if (!head || !Array.isArray(head.blobs)) throw new Error('broken');
   let at = HEAD + len; const place = head.blobs.map(([size, type]) => { const p = [at, at + size, type]; at += size; return p; });
   if (file.size !== at) throw new Error('broken'); // cut short, or changed on the way
   return { ...head, // a copy of its own, not a window onto the file: older Android browsers cannot store a part of a file from outside the app
@@ -70,7 +77,7 @@ export async function restoreBackup(data, { replace = false, copyName = (n) => n
           let r = await push(rec, data.picture); if (r && r.v === 2) r = await flatten(r); else if (r instanceof Blob) (await createImageBitmap(r)).close(); // a picture that cannot be read stops here
           await store.putBlob(`${pid}:${layer}`, r);
         }
-        await store.putPage({ ...p, id: pid, j: id }); onStep(++done / total);
+        await store.putPage({ ...p, id: pid, j: id, sid: isCover(page) ? undefined : page.sid || page.id }); // sid: the page's name in the cloud, the same on every device onStep(++done / total);
       }
       for (const k of OWN) if (entry.meta[k] !== undefined) await store.setJmeta(k, k === 'order' ? entry.meta.order.filter((x) => ids.has(x)).map(to) : entry.meta[k], id);
     }

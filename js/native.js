@@ -3,12 +3,13 @@
 const cap = window.Capacitor;
 export const isApp = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
 export const platform = isApp && cap.getPlatform ? cap.getPlatform() : 'web';
+export const plugin = (name) => (isApp && cap.Plugins && cap.Plugins[name]) || null;
 const plug = (name) => (isApp && cap.Plugins && cap.Plugins[name]) || null;
 
 // The page knows where it runs, so the look can follow the phone: <html class="app ios"> or <html class="app android">.
 if (isApp) document.documentElement.classList.add('app', platform);
 
-const asBase64 = (blob) => new Promise((res, rej) => {
+export const asBase64 = (blob) => new Promise((res, rej) => {
   const r = new FileReader();
   r.onload = () => res(String(r.result).split(',')[1]);
   r.onerror = () => rej(r.error);

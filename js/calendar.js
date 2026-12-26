@@ -57,6 +57,7 @@ export function holidaysOn(y, m, d, on) { const names = []; for (const [set, nam
 export const EVENT_COLORS = ['#F3CB3C', '#A9DDD2', '#F4B6C6', '#C9B8E6', '#F1C7A1'];
 export const isoOf = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 let events;
+export function forgetCalendar() { events = null; sets = null; } // what is in memory, after the stored ones were changed by a sync
 // Each journal has its own events.
 export async function getEvents() { const j = store.journal(); if (!events || events.j !== j) { events = (await store.jmeta('events')) || []; events.j = j; } return events; }
 export async function saveEvents() { events.sort((a, b) => (a.from < b.from ? -1 : 1)); await store.setJmeta('events', [...events]); }

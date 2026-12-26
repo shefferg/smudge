@@ -56,3 +56,23 @@ npm ci
 npm run sync          # מעתיק את האתר ל-www ומעדכן את שני הפרויקטים
 npx cap open android  # או: npx cap open ios
 ```
+
+## סנכרון
+
+הסנכרון שומר את היומנים באחסון של המשתמשת, בתיקייה נסתרת ש-Smudge בלבד רואה. אין שרת. הקוד: `js/sync.js` (המנוע), `js/clouds.js` (החיבורים), `js/config.js` (מה פעיל). כל עוד חיבור לא הופעל ב-`js/config.js`, הכפתור שלו לא מוצג.
+
+### Google Drive (אתר ואנדרואיד)
+
+ב-[Google Cloud Console](https://console.cloud.google.com), פעם אחת, בחינם:
+
+1. פרויקט חדש בשם Smudge, ובו להפעיל את **Google Drive API**.
+2. **Google Auth Platform**: שם Smudge, כתובת מייל לפניות, קהל External. בקישורים: האתר `https://shefferg.github.io/smudge/` ומדיניות הפרטיות `https://shefferg.github.io/smudge/privacy.html`.
+3. ב-Data Access להוסיף רק את ההרשאה `.../auth/drive.appdata` (לא רגישה).
+4. ב-Clients: **Web application**. Authorized JavaScript origins: `https://shefferg.github.io`. Authorized redirect URIs: `https://shefferg.github.io/smudge/` (בדיוק כך, עם הלוכסן בסוף). את ה-Client ID שמים ב-`googleWeb`. הוא לא סודי. את ה-client secret לא צריך ולא שומרים.
+5. לאנדרואיד: Client נוסף מסוג **Android**, שם חבילה `com.pagebypage.smudge` וה-SHA-1 של מפתח החתימה. באפליקציה מ-Google Play צריך את ה-SHA-1 של App signing מ-Play Console, וזה Client נפרד. אחר כך `googleAndroid: true`.
+6. לפרסם (Publish app), כדי שלא רק בודקים יוכלו להתחבר.
+
+### iCloud (רק באפליקציה לאייפון ולאייפד)
+
+דורש Apple Developer Program. ב-Certificates, Identifiers & Profiles: ל-App ID להוסיף iCloud עם ה-container `iCloud.com.pagebypage.smudge`. אחר כך משתנה `SMUDGE_ICLOUD` = `true` ב-GitHub (Settings ← Secrets and variables ← Actions ← Variables), ו-`icloud: true` ב-`js/config.js`.
+הקוד נבנה בכל הרצה, אבל לא נוסה עדיין מול iCloud אמיתי.

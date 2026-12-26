@@ -86,6 +86,10 @@ export const store = {
     ids.splice(Math.max(0, Math.min(ids.length, index)), 0, p.id);
     await this.setJmeta('order', ids);
   },
+  async dropPage(id, j) { // a page of any journal, not only the open one
+    await run('pages', 'readwrite', (s) => s.delete(id)); await this.setJmeta('order', ((await this.jmeta('order', j)) || []).filter((x) => x !== id), j);
+    await run('blobs', 'readwrite', (s) => s.delete(IDBKeyRange.bound(`${id}:`, `${id}:\uffff`)));
+  },
   async delPage(id) {
     await run('pages', 'readwrite', (s) => s.delete(id));
     const order = ((await this.jmeta('order')) || []).filter((x) => x !== id);

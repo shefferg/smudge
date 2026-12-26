@@ -761,3 +761,5 @@ img { -webkit-user-drag: none; }
 .backup-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 34vh; overflow-y: auto; }
 .backup-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px; border-radius: 10px; background: #FFFEFB; box-shadow: 0 1px 2px rgba(30, 26, 20, .2); }
 .backup-list small { color: var(--muted); } .backup-list .here { color: var(--teal); font-weight: 600; }
+.sheet-sub { margin: 10px 0 0; padding-top: 16px; border-top: 1px solid #E0D8CB; font-size: 17px; }
+.muted.trouble { color: #A3322B; font-weight: 600; }
