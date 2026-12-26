@@ -404,8 +404,20 @@ function fitMonths(root) {
     list.classList.add('tight'); for (let k = 1; over() && k > 0.28; k *= 0.94) list.style.fontSize = k + 'em';
   }
 }
+// The same for a day in the monthly calendar: a long holiday or a few lines shrink until the whole of them fits, and the number does not.
+function fitDays(root) {
+  for (const cell of root.querySelectorAll('.pl-mcell')) {
+    const texts = cell.querySelectorAll('.pl-hol, .pl-mtext, .pl-rec'); if (!texts.length) continue;
+    texts.forEach((t) => { t.style.fontSize = ''; });
+    const r = cell.getBoundingClientRect(); if (!r.height) continue;
+    const over = () => texts[texts.length - 1].getBoundingClientRect().bottom > r.bottom - 1 || [...texts].some((t) => t.scrollWidth > t.clientWidth + 1);
+    if (!over()) continue;
+    const from = [...texts].map((t) => parseFloat(getComputedStyle(t).fontSize));
+    for (let k = 0.94; k > 0.4; k *= 0.94) { texts.forEach((t, i) => { t.style.fontSize = from[i] * k + 'px'; }); if (!over()) break; }
+  }
+}
 const fitting = new WeakSet();
-function keepFit(root) { if (fitting.has(root)) fitMonths(root); else { fitting.add(root); new ResizeObserver(() => fitMonths(root)).observe(root); } }
+function keepFit(root) { const fit = () => { fitMonths(root); fitDays(root); }; if (fitting.has(root)) fit(); else { fitting.add(root); new ResizeObserver(fit).observe(root); } }
 export function sizePlanner(el, width) { el.style.fontSize = width / 36 + 'px'; el.style.setProperty('--cell', width / 20 + 'px'); }
 const B = (t, x, y, w, h, o = {}) => ({ t, x, y, w, h, ...o });
 // The ready-made arrangements. A page that was arranged by hand keeps its own list of blocks instead.
