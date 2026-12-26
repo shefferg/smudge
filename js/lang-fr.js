@@ -1098,4 +1098,10 @@ export const FR = {
   "יש עמודים שהשתנו בשני מכשירים. שתי הגרסאות נשמרו, זו אחרי זו": "Certaines pages ont changé sur deux appareils. Les deux versions sont gardées, l’une après l’autre",
   "{n} וכל העמודים שבו יימחקו מהמכשיר ומכל המכשירים המסונכרנים. אי אפשר לשחזר.": "{n} et toutes ses pages seront supprimés de cet appareil et de tous les appareils synchronisés. C’est irréversible.",
   "קובץ גיבוי הוא עותק נוסף, שאפשר לחזור אליו.": "Un fichier de sauvegarde est une copie de plus, à laquelle tu peux revenir.",
+  "השינוי לא נשמר. ננסה שוב בעוד רגע": "La modification n’est pas enregistrée. Nouvel essai dans un instant",
+  "הציור לא נשמר": "Le dessin n’est pas enregistré",
+  "אם יוצאים עכשיו, השינויים האחרונים יאבדו. אולי אין מקום פנוי במכשיר, או שזה חלון גלישה פרטי.": "Si tu quittes maintenant, les derniers changements seront perdus. L’appareil est peut-être plein, ou c’est une fenêtre privée.",
+  "לצאת בלי לשמור": "Quitter sans enregistrer",
+  "כאן ציורים לא נשמרים": "Les dessins ne sont pas gardés ici",
+  "נראה שזה חלון גלישה פרטי, או שאין מקום פנוי במכשיר. כדי שהיומן יישמר, צריך לפתוח את Smudge בחלון רגיל.": "On dirait une fenêtre privée, ou l’appareil est plein. Pour garder ton carnet, ouvre Smudge dans une fenêtre normale.",
 };

@@ -1,0 +1,10 @@
+exec(open('opts.py').read().split("a=stroke(")[0])
+from PIL import Image; A='/home/claude/smudge/native/assets/'; R='/home/claude/smudge/'
+bg=paper(); full=stroke(bg,S,W,ST,seed=4,dry=.80)
+on=lambda v: stroke(np.full((N,N,3),v,np.float32),S,W,ST,seed=4,dry=.80)
+w,k=on(1.),on(0.); al=np.clip(1-(w-k).mean(-1),0,1); rgb_=np.where(al[...,None]>.004,k/np.maximum(al[...,None],.004),0)
+u=lambda x,s: cv2.resize((np.clip(x,0,1)*255).round().astype(np.uint8),(s,s),interpolation=cv2.INTER_AREA)
+fg=Image.fromarray(u(np.dstack([rgb_*al[...,None],al]),1024)); a=np.asarray(fg).astype(np.float32); a[...,:3]=np.where(a[...,3:]>0,a[...,:3]*255/np.maximum(a[...,3:],1),0); fg=Image.fromarray(np.clip(a,0,255).astype(np.uint8),'RGBA')
+Image.fromarray(u(bg,1024)).save(A+'icon-background.png'); fg.save(A+'icon-foreground.png'); ic=Image.fromarray(u(full,1024)); ic.save(A+'icon-only.png')
+ic.resize((512,512),Image.LANCZOS).save(R+'native/store/google-play-icon-512.png'); ic.resize((512,512),Image.LANCZOS).save(R+'icons/icon-512.png'); ic.resize((192,192),Image.LANCZOS).save(R+'icons/icon-192.png'); ic.resize((180,180),Image.LANCZOS).save(R+'icons/icon-180.png')
+sp=Image.new('RGB',(2732,2732),'#FBF7F1'); f=fg.resize((820,820),Image.LANCZOS); sp.paste(f,(956,956),f); sp.save(A+'splash.png'); sp.save(A+'splash-dark.png')

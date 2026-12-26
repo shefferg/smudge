@@ -79,6 +79,7 @@ export function confirmSheet(title, text, okLabel = 'אישור') {
   });
 }
 let toastTimer;
+export const NOT_SAVED = 'השינוי לא נשמר. ננסה שוב בעוד רגע';
 export function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) { t = h('div', { id: 'toast', role: 'status' }); document.body.append(t); }

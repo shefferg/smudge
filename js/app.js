@@ -3,7 +3,7 @@ import { isApp, haptic, onBackButton, platform, saveFile } from './native.js';
 import { sync } from './sync.js';
 import { clouds, cloudOf, takeAnswer } from './clouds.js';
 import { makeBackup, readBackup, restoreBackup, twinOf, tidy } from './backup.js';
-import { h, raw, svg, sheet, closeSheet, toast, confirmSheet, ask } from './ui.js';
+import { h, raw, svg, sheet, closeSheet, toast, NOT_SAVED, confirmSheet, ask } from './ui.js';
 import { store, uid, isCover } from './store.js';
 import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n.js';
 import { guide, endGuide, resetGuide } from './guide.js';
@@ -367,7 +367,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
   h('p', { class: 'muted' }, isApp ? 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת האפליקציה תמחק גם את המחברת.' : 'גרסה ראשונה. הכול נשמר במכשיר הזה בלבד, בלי חשבון ובלי ענן. מחיקת נתוני הדפדפן תמחק גם את המחברת.')];
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 42, mb: 46 };
+const APK = { file: 'download/Smudge.apk', version: 43, mb: 46 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
@@ -406,7 +406,7 @@ async function pageView(id) {
   const stage = h('div', { class: 'stage scroll' }, wrap);
   const room = () => { if (wrap.isConnected) avoidGlued(body, wrap, P.mask); };
   let timer, gone = false; // once the page is deleted nothing may save it again
-  const persist = async () => { if (gone) return; page.thumb = await plannerThumb(page, P); page.touched = Date.now(); await store.putPage(page); };
+  const persist = async () => { if (gone) return; try { page.thumb = await plannerThumb(page, P); page.touched = Date.now(); await store.putPage(page); } catch (err) { console.error('not saved', err); toast(NOT_SAVED); clearTimeout(timer); timer = setTimeout(persist, 6000); } };
   let editing = null; // while the page is being arranged: { sel: the chosen block }
   const barTitle = h('span', { class: 'bar-title' }, titleOf(page));
   const draw = () => renderPlanner(body, page, { onchange: () => { clearTimeout(timer); timer = setTimeout(persist, 500); barTitle.textContent = titleOf(page); }, onrender: room, edit: editing });
@@ -865,6 +865,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && cur
 const answer = takeAnswer(); // back from connecting to Google
 route().then(() => { if (answer) connected(cloudOf('google')); else if (answer === false) toast('החיבור לא הצליח'); else syncSoon(); });
 setTimeout(() => tidy().catch(console.error), 4000);
+// A private window (in Safari) opens a journal but refuses to keep pictures. Better to say it before anything is drawn.
+(async () => {
+  try { await store.putBlob('~try', new Blob(['x'])); await store.delBlob('~try'); }
+  catch (err) { sheet('כאן ציורים לא נשמרים', h('div', { class: 'helpers' }, h('p', {}, 'נראה שזה חלון גלישה פרטי, או שאין מקום פנוי במכשיר. כדי שהיומן יישמר, צריך לפתוח את Smudge בחלון רגיל.'), h('button', { class: 'btn primary', onclick: closeSheet }, 'הבנתי'))); }
+})();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !isApp) { // an app has its files with it and updates through the store
   // A new version that has taken over is loaded at the first quiet moment: on the shelf or in the closed journal, with nothing being written.
   let had = !!navigator.serviceWorker.controller, waiting = false;

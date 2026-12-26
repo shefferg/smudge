@@ -11,20 +11,24 @@ function open() {
         d.createObjectStore('blobs');
         d.createObjectStore('meta');
       };
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
+      r.onsuccess = () => { r.result.onclose = () => { dbp = null; }; res(r.result); };
+      r.onerror = () => { dbp = null; rej(r.error); };
     });
   }
   return dbp;
 }
+// The browser may drop the connection to the storage (an iPad does, after the app was away for a while): then it is opened again, once.
 async function run(store, mode, fn) {
   const d = await open();
+  try { return await once(d, store, mode, fn); }
+  catch (err) { if (!err || !['InvalidStateError', 'UnknownError', 'AbortError'].includes(err.name)) throw err; try { d.close(); } catch (e) { /* closed already */ } dbp = null; return once(await open(), store, mode, fn); }
+}
+function once(d, store, mode, fn) {
   return new Promise((res, rej) => {
     const t = d.transaction(store, mode);
     const req = fn(t.objectStore(store));
     t.oncomplete = () => res(req && 'result' in req ? req.result : undefined);
-    t.onerror = () => rej(t.error);
-    t.onabort = () => rej(t.error);
+    t.onerror = t.onabort = () => rej((req && req.error) || t.error || new Error('not stored'));
   });
 }
 // Several journals live side by side. The first one ('main') keeps the names everything had before there were several;

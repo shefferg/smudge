@@ -1098,4 +1098,10 @@ export const ES = {
   "יש עמודים שהשתנו בשני מכשירים. שתי הגרסאות נשמרו, זו אחרי זו": "Algunas páginas cambiaron en dos dispositivos. Se guardaron ambas versiones, una tras otra",
   "{n} וכל העמודים שבו יימחקו מהמכשיר ומכל המכשירים המסונכרנים. אי אפשר לשחזר.": "{n} y todas sus páginas se eliminarán de este dispositivo y de todos los sincronizados. No se puede deshacer.",
   "קובץ גיבוי הוא עותק נוסף, שאפשר לחזור אליו.": "Un archivo de copia es una copia más a la que puedes volver.",
+  "השינוי לא נשמר. ננסה שוב בעוד רגע": "El cambio no se guardó. Lo intentaremos de nuevo",
+  "הציור לא נשמר": "El dibujo no se guardó",
+  "אם יוצאים עכשיו, השינויים האחרונים יאבדו. אולי אין מקום פנוי במכשיר, או שזה חלון גלישה פרטי.": "Si sales ahora, se perderán los últimos cambios. Quizá no queda espacio en el dispositivo o es una ventana privada.",
+  "לצאת בלי לשמור": "Salir sin guardar",
+  "כאן ציורים לא נשמרים": "Aquí no se guardan los dibujos",
+  "נראה שזה חלון גלישה פרטי, או שאין מקום פנוי במכשיר. כדי שהיומן יישמר, צריך לפתוח את Smudge בחלון רגיל.": "Parece una ventana privada, o no queda espacio en el dispositivo. Para conservar tu diario, abre Smudge en una ventana normal.",
 };
