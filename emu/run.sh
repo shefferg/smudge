@@ -6,9 +6,12 @@ adb install -r "$APK" | tee $O/install.txt
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1; adb shell settings put global hide_error_dialogs 1; sleep 25; adb exec-out screencap -p > $O/00-english-phone.png
 adb shell pm clear $P
 # then a Hebrew phone
+if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 35 ]; then adb shell cmd locale set-app-locales $P --user 0 --locales he-IL; adb shell cmd locale get-app-locales $P; sleep 5
+else
 adb root; sleep 4; adb wait-for-device; adb shell setprop persist.sys.locale he-IL; adb reboot; sleep 10; adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
 for i in $(seq 1 60); do adb shell cmd package resolve-activity --brief $P 2>/dev/null | grep -q MainActivity && break; sleep 3; done; sleep 40
+fi
 adb shell input keyevent 82; adb shell getprop persist.sys.locale; adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n $P/.MainActivity | tee $O/launch.txt
