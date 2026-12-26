@@ -5,7 +5,7 @@ import { store, uid, isCover } from './store.js';
 import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n.js';
 import { guide, endGuide, resetGuide } from './guide.js';
 import { WORKSHOPS, workshop, stepPicture } from './workshops.js';
-import { TOOLS } from './engine.js';
+import { TOOLS, flatOf } from './engine.js';
 import { openStudio } from './studio.js';
 import { renderPlanner, newPlanner, plannerTitle, avoidGlued, MONTHS as MONTHS_HE, LAYOUTS, presetBlocks, sizePlanner, pageRange, eventsSheet } from './planner.js';
 import { maskOf } from './engine.js';
@@ -16,11 +16,11 @@ const app = document.getElementById('app');
 let current = null; // the open view, if it needs closing
 
 const KINDS = [
-  { id: 'art', name: 'עמוד יצירה', sub: 'צבע, קולאז׳ ומילים, על נייר שבוחרים', d: 'M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', main: true },
   { id: 'day', name: 'יום', sub: 'משימות ורגעים של יום אחד', d: 'M5 6h14M5 12h14M5 18h9' },
   { id: 'week', name: 'שבוע', sub: 'שבעה ימים ומעקב הרגלים', d: 'M4 5h16v14H4zM4 10h16M4 15h16M12 5v14' },
   { id: 'month', name: 'חודש', sub: 'לוח של חודש שלם', d: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4' },
   { id: 'year', name: 'תכנון שנתי', sub: 'תאריכים לחודשים הבאים', d: 'M3 5h8v6H3zM13 5h8v6h-8zM3 13h8v6H3zM13 13h8v6h-8z' },
+  { id: 'art', name: 'עמוד יצירה', sub: 'צבע, קולאז׳ ומילים', d: 'M19 4c-4 4-7 7-9 10M10 14c-4-1-7 2-6 6 4 0 7-2 6-6z', main: true },
   { id: 'list', name: 'רשימה או מעקב', sub: 'ספרים, רעיונות, הרגלים', d: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01' },
 ];
 const LISTS = ['ספרים לקרוא', 'סדרות וסרטים', 'רעיונות', 'מקומות לטייל', 'מתנות', 'דברים טובים שקרו', 'מידע חשוב', 'רמזים לסיסמאות'];
@@ -185,7 +185,7 @@ async function parts(page) {
   const stack = page.stack || { layers: [0, 1, 2, 3, 4].map((k) => ({ id: 'L' + k, kind: k })), split: 2 };
   const under = mk(), over = mk(), glued = []; let any = false;
   for (let i = 0; i < stack.layers.length; i++) {
-    const blob = await store.blob(`${page.id}:${stack.layers[i].id}`); if (!blob) continue;
+    const blob = flatOf(await store.blob(`${page.id}:${stack.layers[i].id}`)); if (!blob) continue;
     const bmp = await createImageBitmap(blob); any = true;
     (i < stack.split ? under : over).getContext('2d').drawImage(bmp, 0, 0);
     if (stack.layers[i].kind === 2 || stack.layers[i].kind === 4) glued.push(bmp);
@@ -596,7 +596,7 @@ async function shelf() {
   } else if (tab.id === 'workshops') {
     leafed(tab, area, nav, WORKSHOPS.map((w) => h('a', { class: 'ws-card', href: '#/w/' + w.id },
       h('span', { class: 'ws-face' }, h('img', { src: stepPicture(w, undefined, getLang()), alt: '', draggable: 'false' }), w.film ? h('i', { class: 'ws-play' }, svg('M8 5l11 7-11 7z', 16)) : null),
-      h('span', { class: 'ws-text' }, h('b', {}, w.title), h('small', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length }))))), () => 74);
+      h('span', { class: 'ws-text' }, h('b', {}, w.title), h('small', { class: 'ws-len' }, tr('{m} דקות · {n} צעדים', { m: w.minutes, n: w.steps.length }))))), () => 74, null, 84);
   }
 }
 const SHELF_TABS = [
@@ -605,7 +605,7 @@ const SHELF_TABS = [
   { id: 'about', hash: '#/about', name: 'אודות', at: 0, icon: 'M12 17v-6M12 7.5v.5M12 3a9 9 0 100 18 9 9 0 000-18z' }];
 // Cards laid out to fill the area without going over it. `under`: the height of the writing under a card.
 // `last`: a card that closes every leaf. tab.at remembers the first card shown, so a resize or a return keeps the place.
-function leafed(tab, area, nav, cards, under, last) {
+function leafed(tab, area, nav, cards, under, last, least = 118) { // least: smaller than this and a card cannot be read
   const extra = last ? 1 : 0;
   const lay = () => {
     const w = area.clientWidth, hh = area.clientHeight; if (!w || !hh) return;
@@ -614,7 +614,7 @@ function leafed(tab, area, nav, cards, under, last) {
     for (let cols = 1; cols <= 7; cols++) for (let rows = 1; rows <= 4; rows++) {
       const size = Math.floor(Math.min(210, (w - gap * (cols - 1)) / cols - side, ((hh - 8 - gap * (rows - 1)) / rows - below) / 1.4)), holds = Math.min(need, cols * rows);
       if (size < 40 || cols * rows < 1 + extra) continue;
-      const ok = size >= (low ? 84 : 118); // smaller than this and a cover cannot be read
+      const ok = size >= (low ? 84 : least);
       if (!best || (ok && !best.ok) || (ok === best.ok && (ok ? holds > best.holds || (holds === best.holds && size > best.size) : size > best.size))) best = { cols, size, holds, ok, room: cols * rows };
     }
     if (!best) return;
@@ -770,8 +770,12 @@ onBackButton(() => {
 document.addEventListener('visibilitychange', () => { if (document.hidden && current && current.flush) current.flush(); });
 route();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !isApp) { // an app has its files with it and updates through the store
-  // When a new version takes over, the files on screen may be a mix of old and new: start clean.
-  const had = !!navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) return; if (!location.hash || location.hash === '#/') location.reload(); else toast('יש גרסה חדשה. היא תיטען בחזרה למחברת'); });
+  // A new version that has taken over is loaded at the first quiet moment: on the shelf or in the closed journal, with nothing being written.
+  let had = !!navigator.serviceWorker.controller, waiting = false;
+  const quiet = () => (!location.hash || location.hash === '#/' || SHELF_TABS.some((t) => t.hash === location.hash)) && !document.getElementById('overlay').classList.contains('open');
+  const swap = () => { if (waiting && quiet()) { waiting = false; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } waiting = true; if (quiet()) swap(); else toast('יש גרסה חדשה. היא תיטען בחזרה למחברת'); });
+  window.addEventListener('hashchange', () => setTimeout(swap, 60));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {}); }); // a phone keeps the app open for days
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

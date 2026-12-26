@@ -143,7 +143,7 @@ const SET = {
   pencil: { tip: [84, 50], a: -0.16, w: 4.4, line: [18, 168, 100, 18, 2.6] },
   pastel: { tip: [82, 48], a: -0.13, w: 20, line: [18, 166, 96, 13, 1.4] },
 };
-const USES_COLOR = new Set(['roller', 'flat', 'water', 'sponge', 'splatter', 'wipe', 'stamp', 'liner', 'bold', 'brushpen', 'pencil', 'pastel']);
+export const USES_COLOR = new Set(['roller', 'flat', 'water', 'sponge', 'splatter', 'wipe', 'stamp', 'liner', 'bold', 'brushpen', 'pencil', 'pastel']);
 const cache = new Map();
 const keep = (key, url) => { if (cache.size > 160) cache.clear(); cache.set(key, url); return url; };
 

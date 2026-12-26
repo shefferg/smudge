@@ -151,6 +151,27 @@ const PAPER_DEFS = [
   ['w-gold', 'וואשי זהב', (x, s) => { const g = x.createLinearGradient(0, 0, s, 0); for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, i % 2 ? '#F4E3A0' : '#C39A38'); x.fillStyle = g; x.fillRect(0, 0, s, s); }],
   ['w-rainbow', 'וואשי קשת', (x, s) => { ['#E8532E', '#F6A21E', '#F3CB3C', '#6B8F71', '#35B8B0', '#2F5D8A', '#9C8CC8', '#D83A6E'].forEach((c, i) => { x.fillStyle = c; x.fillRect(i * 40, 0, 40, s); }); }],
   ['w-leaf', 'וואשי עלים', (x, s) => { x.fillStyle = '#E4EFE3'; x.fillRect(0, 0, s, s); x.fillStyle = '#5C8A5E'; for (let yy = 10; yy < s; yy += 20) for (let xx = 10; xx < s; xx += 24) { x.save(); x.translate(xx, yy); x.rotate(((xx + yy) % 3) - 1); x.beginPath(); x.moveTo(0, -8); x.quadraticCurveTo(6, 0, 0, 8); x.quadraticCurveTo(-6, 0, 0, -8); x.fill(); x.restore(); } }],
+  // each is a small sign repeated on a colour: [id, name, ground, ink, step across, step down, how to draw one at 0,0]
+  ...[
+    ['w-hearts', 'וואשי לבבות', '#FBE3E6', '#D83A6E', 24, 20, (x) => { x.beginPath(); x.moveTo(0, 6); x.bezierCurveTo(-10, -1, -5, -8, 0, -3); x.bezierCurveTo(5, -8, 10, -1, 0, 6); x.fill(); }],
+    ['w-stars', 'וואשי כוכבים', '#26356B', '#F3CB3C', 24, 20, (x) => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = i * 0.628 - 1.57, r = i % 2 ? 2.8 : 6.5; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill(); }],
+    ['w-waves', 'וואשי גלים', '#DDEEF6', '#2F6F9F', 20, 10, (x) => { x.beginPath(); x.moveTo(-10, 0); x.quadraticCurveTo(-5, -7, 0, 0); x.quadraticCurveTo(5, 7, 10, 0); x.stroke(); }],
+    ['w-lemons', 'וואשי לימונים', '#EAF4E2', '#E9B92E', 30, 20, (x) => { x.rotate(0.5); x.beginPath(); x.ellipse(0, 0, 8, 5.5, 0, 0, 7); x.fill(); x.fillStyle = '#5C8A5E'; x.beginPath(); x.ellipse(9, -3, 4, 1.9, -0.5, 0, 7); x.fill(); }],
+    ['w-rain', 'וואשי טיפות', '#F4F1FA', '#7C6CB8', 18, 20, (x) => { x.beginPath(); x.moveTo(0, -6); x.quadraticCurveTo(6, 3, 0, 5); x.quadraticCurveTo(-6, 3, 0, -6); x.fill(); }],
+    ['w-moon', 'וואשי ירח', '#2C2A3A', '#F4E9C4', 32, 20, (x) => { x.beginPath(); x.arc(0, 0, 7, 0.6, 5.2); x.arc(3, -1.5, 6, 4.9, 0.75, true); x.fill(); x.fillRect(14, 4, 2, 2); }],
+    ['w-triangles', 'וואשי משולשים', '#FFF7EA', '#E8532E', 20, 20, (x) => { x.beginPath(); x.moveTo(0, -7); x.lineTo(8, 7); x.lineTo(-8, 7); x.fill(); }],
+    ['w-daisy', 'וואשי חינניות', '#A9CBE8', '#FFFDF9', 30, 20, (x) => { for (let i = 0; i < 7; i++) { x.save(); x.rotate(i * 0.898); x.beginPath(); x.ellipse(0, -5.2, 2.1, 3.9, 0, 0, 7); x.fill(); x.restore(); } x.fillStyle = '#F3CB3C'; x.beginPath(); x.arc(0, 0, 2.6, 0, 7); x.fill(); }],
+    ['w-cherry', 'וואשי דובדבנים', '#FFFDF9', '#C22B4A', 30, 20, (x) => { x.strokeStyle = '#5C8A5E'; x.lineWidth = 1.3; x.beginPath(); x.moveTo(-5, 3); x.quadraticCurveTo(-3, -5, 3, -8); x.quadraticCurveTo(4, -3, 5, 2); x.stroke(); for (const u of [-5, 5]) { x.beginPath(); x.arc(u, 4, 3.8, 0, 7); x.fill(); } }],
+    ['w-bee', 'וואשי דבורים', '#F6DE8D', '#1E1D1C', 36, 20, (x) => { x.fillStyle = 'rgba(255,255,255,.9)'; x.beginPath(); x.ellipse(-1, -6, 3, 5, -0.4, 0, 7); x.ellipse(4, -6, 3, 5, 0.4, 0, 7); x.fill(); x.fillStyle = '#E9A91E'; x.beginPath(); x.ellipse(0, 0, 8, 5, 0, 0, 7); x.fill(); x.fillStyle = '#1E1D1C'; for (const u of [-4, 0, 4]) x.fillRect(u - 1, -4.4, 2, 8.8); }],
+    ['w-scallop', 'וואשי קשקשים', '#BFE6DF', '#2B9690', 20, 10, (x) => { x.beginPath(); x.arc(0, 0, 9, 0, Math.PI); x.stroke(); }],
+    ['w-cross', 'וואשי איקסים', '#F0E4D2', '#6B4A2A', 16, 20, (x) => { x.beginPath(); x.moveTo(-4, -4); x.lineTo(4, 4); x.moveTo(4, -4); x.lineTo(-4, 4); x.stroke(); }],
+  ].map(([id, name, ground, ink, dx, dy, one]) => [id, name, (x, s) => {
+    x.fillStyle = ground; x.fillRect(0, 0, s, s); const nx = Math.round(s / dx), ny = Math.round(s / dy); // a whole number of them, so the pattern has no seam
+    for (let j = 0; j <= ny; j++) for (let i = -1; i <= nx + 1; i++) { x.save(); x.translate((i + (j % 2) / 2) * (s / nx), j * (s / ny)); x.fillStyle = x.strokeStyle = ink; x.lineWidth = 1.8; x.lineCap = 'round'; one(x); x.restore(); }
+  }]),
+  ...[['w-plaid', 'וואשי סקוטי', '#B23A3A', ['rgba(30,46,74,.5)', 'rgba(255,246,220,.5)']], ['w-sorbet', 'וואשי סורבה', '#FFF3E8', ['rgba(244,182,198,.75)', 'rgba(169,221,210,.75)']]].map(([id, name, ground, cols]) => [id, name, (x, s) => { x.fillStyle = ground; x.fillRect(0, 0, s, s); for (let i = 0; i < s; i += 40) { x.fillStyle = cols[0]; x.fillRect(i, 0, 14, s); x.fillRect(0, i, s, 14); x.fillStyle = cols[1]; x.fillRect(i + 24, 0, 5, s); x.fillRect(0, i + 24, s, 5); } }]),
+  ['w-lace', 'וואשי תחרה', (x, s) => { x.fillStyle = 'rgba(255,253,249,.96)'; x.fillRect(0, 0, s, s); x.globalCompositeOperation = 'destination-out'; for (let y = 0; y <= s; y += 20) for (let i = 0; i <= s; i += 20) { for (let k = 0; k < 5; k++) { x.beginPath(); x.arc(i + Math.cos(k * 1.257) * 5, y + Math.sin(k * 1.257) * 5, 1.9, 0, 7); x.fill(); } x.beginPath(); x.arc(i + 10, y + 10, 2.6, 0, 7); x.fill(); } x.globalCompositeOperation = 'source-over'; }],
+  ['w-ruler', 'וואשי סרגל', (x, s) => { x.fillStyle = '#F3CB3C'; x.fillRect(0, 0, s, s); x.fillStyle = INK; for (let y = 0; y < s; y += 40) for (let i = 0; i < s; i += 8) x.fillRect(i, y, 1.6, (i / 8) % 5 ? 9 : 17); }],
   ['w-masking', 'מסקינג טייפ', (x, s) => { x.fillStyle = 'rgba(236,222,186,.88)'; x.fillRect(0, 0, s, s); fibres(x, s, 500, '255,250,230', '150,125,80'); }],
 ];
 // The papers by family, for the picker.
@@ -158,10 +179,10 @@ export const PAPER_FAMILIES = [
   ['נייר', ['kraft', 'black', 'tissue', 'vellum', 'graph', 'lined', 'ledger', 'corr', 'wood', 'denim']],
   ['מודפס', ['book', 'music', 'news', 'letter', 'map', 'magazine']],
   ['דוגמאות', ['napkin', 'liberty', 'leaves', 'terrazzo', 'gingham', 'gingham-b', 'polka', 'polka-y', 'stars', 'zigzag', 'wash-b', 'wash-p', 'wash-g', 'wash-s', 'gold']],
-  ['וואשי', ['w-dots', 'w-stripe', 'w-plus', 'w-teal', 'w-grid', 'w-flowers', 'w-black', 'w-gold', 'w-rainbow', 'w-leaf', 'w-masking']],
+  ['וואשי', ['w-dots', 'w-stripe', 'w-plus', 'w-teal', 'w-grid', 'w-flowers', 'w-black', 'w-gold', 'w-rainbow', 'w-leaf', 'w-masking', 'w-hearts', 'w-stars', 'w-waves', 'w-lemons', 'w-rain', 'w-moon', 'w-triangles', 'w-daisy', 'w-cherry', 'w-bee', 'w-scallop', 'w-cross', 'w-plaid', 'w-sorbet', 'w-lace', 'w-ruler']],
 ];
 // Shapes for the punch, each a path inside a d x d box.
-export const PUNCHES = [['circle', 'עיגול'], ['heart', 'לב'], ['star', 'כוכב'], ['hex', 'משושה'], ['scallop', 'עיגול מסולסל'], ['square', 'ריבוע'], ['tag', 'תגית'], ['leaf', 'עלה'], ['arch', 'קשת']];
+export const PUNCHES = [['circle', 'עיגול'], ['heart', 'לב'], ['star', 'כוכב'], ['hex', 'משושה'], ['scallop', 'עיגול מסולסל'], ['square', 'ריבוע'], ['tag', 'תגית'], ['leaf', 'עלה'], ['arch', 'קשת'], ['oval', 'אליפסה'], ['cloud', 'ענן'], ['flower', 'פרח'], ['diamond', 'מעוין'], ['drop', 'טיפה'], ['house', 'בית'], ['moon', 'ירח'], ['stamp', 'בול'], ['ticket', 'כרטיס'], ['bfly', 'פרפר'], ['burst', 'פיצוץ'], ['bubble', 'בועת דיבור'], ['blob', 'כתם'], ['tri', 'משולש']];
 export function punchPath(shape, d, o = 0) {
   const p = new Path2D(), c = o + d / 2, r = d / 2, P = (x, y) => [o + x * d, o + y * d];
   if (shape === 'heart') { p.moveTo(...P(0.5, 0.95)); p.bezierCurveTo(...P(-0.15, 0.55), ...P(0.05, 0.02), ...P(0.5, 0.3)); p.bezierCurveTo(...P(0.95, 0.02), ...P(1.15, 0.55), ...P(0.5, 0.95)); }
@@ -172,12 +193,29 @@ export function punchPath(shape, d, o = 0) {
   else if (shape === 'tag') { [[0.3, 0.02], [0.7, 0.02], [0.86, 0.22], [0.86, 0.98], [0.14, 0.98], [0.14, 0.22]].forEach(([x, y], i) => p[i ? 'lineTo' : 'moveTo'](...P(x, y))); p.closePath(); p.moveTo(...P(0.56, 0.16)); p.arc(...P(0.5, 0.16), d * 0.06, 0, 7, true); }
   else if (shape === 'leaf') { p.moveTo(...P(0.5, 0.02)); p.quadraticCurveTo(...P(1.05, 0.5), ...P(0.5, 0.98)); p.quadraticCurveTo(...P(-0.05, 0.5), ...P(0.5, 0.02)); }
   else if (shape === 'arch') { p.moveTo(...P(0.12, 0.98)); p.lineTo(...P(0.12, 0.42)); p.arc(c, o + d * 0.42, d * 0.38, Math.PI, 0); p.lineTo(...P(0.88, 0.98)); p.closePath(); }
+  else if (shape === 'oval') p.ellipse(c, c, r * 0.76, r, 0, 0, 7);
+  else if (shape === 'cloud') { p.moveTo(...P(0.22, 0.8)); p.bezierCurveTo(...P(-0.06, 0.78), ...P(-0.03, 0.42), ...P(0.2, 0.44)); p.bezierCurveTo(...P(0.2, 0.12), ...P(0.6, 0.08), ...P(0.66, 0.34)); p.bezierCurveTo(...P(0.86, 0.24), ...P(0.98, 0.42), ...P(0.88, 0.52)); p.bezierCurveTo(...P(1.06, 0.6), ...P(0.98, 0.82), ...P(0.8, 0.8)); p.closePath(); }
+  else if (shape === 'flower') { for (let i = 0; i <= 96; i++) { const a = (i / 96) * 6.2832, rr = r * (0.76 + 0.24 * Math.cos(a * 6)); p[i ? 'lineTo' : 'moveTo'](c + Math.cos(a) * rr, c + Math.sin(a) * rr); } p.closePath(); }
+  else if (shape === 'diamond') { [[0.5, 0], [0.9, 0.5], [0.5, 1], [0.1, 0.5]].forEach(([x, y], i) => p[i ? 'lineTo' : 'moveTo'](...P(x, y))); p.closePath(); }
+  else if (shape === 'drop') { p.moveTo(...P(0.5, 0.01)); p.bezierCurveTo(...P(0.6, 0.25), ...P(0.87, 0.45), ...P(0.87, 0.64)); p.bezierCurveTo(...P(0.87, 1.11), ...P(0.13, 1.11), ...P(0.13, 0.64)); p.bezierCurveTo(...P(0.13, 0.45), ...P(0.4, 0.25), ...P(0.5, 0.01)); }
+  else if (shape === 'house') { [[0.5, 0.02], [0.98, 0.42], [0.86, 0.42], [0.86, 0.98], [0.14, 0.98], [0.14, 0.42], [0.02, 0.42]].forEach(([x, y], i) => p[i ? 'lineTo' : 'moveTo'](...P(x, y))); p.closePath(); }
+  else if (shape === 'moon') { p.moveTo(...P(0.68, 0.03)); p.bezierCurveTo(...P(-0.02, -0.05), ...P(-0.02, 1.05), ...P(0.68, 0.97)); p.bezierCurveTo(...P(0.28, 0.8), ...P(0.28, 0.2), ...P(0.68, 0.03)); }
+  else if (shape === 'stamp') { // a postage stamp: a row of small bites on every side
+    const n = 8, g = 0.9 / n; p.moveTo(...P(0.05, 0.05));
+    for (const [x, y, ux, uy, a] of [[0.05, 0.05, 1, 0, Math.PI], [0.95, 0.05, 0, 1, -Math.PI / 2], [0.95, 0.95, -1, 0, 0], [0.05, 0.95, 0, -1, Math.PI / 2]]) for (let i = 0; i < n; i++) { const q = (i + 0.5) * g; p.arc(o + (x + ux * q) * d, o + (y + uy * q) * d, d * g * 0.3, a, a - Math.PI, true); }
+    p.closePath();
+  } else if (shape === 'ticket') { p.moveTo(...P(0, 0.2)); p.lineTo(...P(1, 0.2)); p.lineTo(...P(1, 0.4)); p.arc(o + d, c, d * 0.1, -Math.PI / 2, Math.PI / 2, true); p.lineTo(...P(1, 0.8)); p.lineTo(...P(0, 0.8)); p.lineTo(...P(0, 0.6)); p.arc(o, c, d * 0.1, Math.PI / 2, -Math.PI / 2, true); p.closePath(); }
+  else if (shape === 'bfly') { p.moveTo(...P(0.5, 0.32)); p.bezierCurveTo(...P(0.62, -0.08), ...P(1.12, 0.06), ...P(0.96, 0.4)); p.bezierCurveTo(...P(0.92, 0.52), ...P(0.8, 0.54), ...P(0.72, 0.55)); p.bezierCurveTo(...P(1.0, 0.66), ...P(0.8, 1.08), ...P(0.5, 0.74)); p.bezierCurveTo(...P(0.2, 1.08), ...P(0, 0.66), ...P(0.28, 0.55)); p.bezierCurveTo(...P(0.2, 0.54), ...P(0.08, 0.52), ...P(0.04, 0.4)); p.bezierCurveTo(...P(-0.12, 0.06), ...P(0.38, -0.08), ...P(0.5, 0.32)); }
+  else if (shape === 'burst') { for (let i = 0; i < 32; i++) { const a = i * 0.19635, rr = i % 2 ? r * 0.78 : r; p[i ? 'lineTo' : 'moveTo'](c + Math.cos(a) * rr, c + Math.sin(a) * rr); } p.closePath(); }
+  else if (shape === 'bubble') { const k = 0.2; p.moveTo(...P(0.02 + k, 0.08)); p.arcTo(...P(0.98, 0.08), ...P(0.98, 0.74), d * k); p.arcTo(...P(0.98, 0.74), ...P(0.02, 0.74), d * k); p.lineTo(...P(0.46, 0.74)); p.lineTo(...P(0.2, 0.97)); p.lineTo(...P(0.24, 0.74)); p.arcTo(...P(0.02, 0.74), ...P(0.02, 0.08), d * k); p.arcTo(...P(0.02, 0.08), ...P(0.98, 0.08), d * k); p.closePath(); }
+  else if (shape === 'blob') { for (let i = 0; i <= 80; i++) { const a = (i / 80) * 6.2832, rr = r * (0.84 + 0.1 * Math.sin(a * 3 + 0.6) + 0.06 * Math.sin(a * 5 + 2)); p[i ? 'lineTo' : 'moveTo'](c + Math.cos(a) * rr, c + Math.sin(a) * rr); } p.closePath(); }
+  else if (shape === 'tri') { p.moveTo(...P(0.5, 0.06)); p.lineTo(...P(0.98, 0.92)); p.lineTo(...P(0.02, 0.92)); p.closePath(); }
   else p.arc(c, c, r, 0, 7);
   return p;
 }
 let papers;
 export function getPapers() {
-  if (!papers) papers = PAPER_DEFS.map(([id, name, fn]) => ({ id, name, tile: tile(fn) }));
+  if (!papers) papers = PAPER_DEFS.map(([id, name, fn]) => { let t; return { id, name, get tile() { return t || (t = tile(fn)); } }; }); // each sheet is made when it is first needed
   return papers;
 }
 
@@ -210,26 +248,44 @@ const STENCIL_DEFS = [
     };
     branch(300, 1360, 1050, -0.06); branch(760, 1380, 760, 0.1);
   }],
+  ['flowers', 'פרחים', (x) => { for (let row = 0, y = 70; y < H + 60; row++, y += 122) for (let xx = (row % 2) * 72 + 20; xx < W + 60; xx += 144) { for (let i = 0; i < 6; i++) { x.save(); x.translate(xx, y); x.rotate(i * 1.0472 + row); x.beginPath(); x.ellipse(0, -33, 13, 23, 0, 0, 7); x.fill(); x.restore(); } x.beginPath(); x.arc(xx, y, 7, 0, 7); x.fill(); } }],
+  ['hearts', 'לבבות', (x) => { for (let row = 0, y = 20; y < H; row++, y += 84) for (let xx = (row % 2) * 48 - 20; xx < W; xx += 96) { x.save(); x.translate(xx, y); x.fill(punchPath('heart', 62)); x.restore(); } }],
+  ['stars', 'כוכבים', (x) => { for (let row = 0, y = 14; y < H; row++, y += 88) for (let xx = (row % 2) * 50 - 20; xx < W; xx += 100) { const d = (row + Math.round(xx / 50)) % 3 ? 66 : 36; x.save(); x.translate(xx + (66 - d) / 2, y + (66 - d) / 2); x.fill(punchPath('star', d)); x.restore(); } }],
+  ['waves', 'גלים', (x) => { x.lineWidth = 15; x.lineCap = 'round'; for (let y = 24; y < H + 20; y += 42) { x.beginPath(); for (let xx = -40; xx <= W + 40; xx += 8) x[xx === -40 ? 'moveTo' : 'lineTo'](xx, y + Math.sin(xx / 27) * 13); x.stroke(); } }],
+  ['scales', 'קשקשים', (x) => { x.lineWidth = 11; for (let row = 0, y = 0; y < H + 50; row++, y += 42) for (let xx = (row % 2) * 45; xx < W + 50; xx += 90) { x.beginPath(); x.arc(xx, y, 36, 0.08, Math.PI - 0.08); x.stroke(); x.beginPath(); x.arc(xx, y, 15, 0, Math.PI); x.fill(); } }],
+  ['tiles', 'אריחים', (x) => { for (let y = 60; y < H + 60; y += 120) for (let xx = 60; xx < W + 60; xx += 120) { x.save(); x.translate(xx, y); for (let i = 0; i < 4; i++) { x.rotate(Math.PI / 2); x.beginPath(); x.moveTo(0, -8); x.quadraticCurveTo(24, -28, 0, -50); x.quadraticCurveTo(-24, -28, 0, -8); x.fill(); x.beginPath(); x.moveTo(54, -54); x.lineTo(24, -54); x.quadraticCurveTo(28, -28, 54, -24); x.fill(); } x.restore(); } }],
+  ['script', 'אותיות', (x) => { x.font = '700 104px Karantina, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; const L = 'אבגדהוזחטיכלמנסעפצקרשתABCDEFGHKMNRSTWXYZ'; let i = 0; for (let y = 50; y < H + 40; y += 92) for (let xx = 40; xx < W; xx += 76) x.fillText(L[(i++ * 7) % L.length], xx, y); }],
+  ['nums', 'מספרים', (x) => { x.font = '700 92px Assistant, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; let i = 0; for (let y = 46; y < H + 40; y += 84) for (let xx = 40; xx < W; xx += 72) x.fillText(String((i++ * 7 + 3) % 10), xx, y); }],
+  ['rays', 'קרניים', (x) => { for (let i = 0; i < 40; i++) { const a = i * 0.15708; x.beginPath(); x.moveTo(500 + Math.cos(a) * 90, 700 + Math.sin(a) * 90); x.lineTo(500 + Math.cos(a - 0.045) * 1300, 700 + Math.sin(a - 0.045) * 1300); x.lineTo(500 + Math.cos(a + 0.045) * 1300, 700 + Math.sin(a + 0.045) * 1300); x.fill(); } x.beginPath(); x.arc(500, 700, 64, 0, 7); x.fill(); }],
+  ['mandala', 'מנדלה', (x) => { x.translate(500, 700); for (const [n, d, a, b] of [[8, 70, 16, 42], [12, 165, 21, 46], [16, 275, 23, 50], [20, 395, 27, 58], [28, 530, 27, 62], [36, 680, 27, 66], [44, 830, 27, 66]]) for (let i = 0; i < n; i++) { x.save(); x.rotate((i / n) * 6.2832); x.beginPath(); x.ellipse(0, -d, a, b, 0, 0, 7); x.fill(); x.beginPath(); x.arc(0, -d - b - 12, 6, 0, 7); x.fill(); x.restore(); } x.beginPath(); x.arc(0, 0, 20, 0, 7); x.fill(); }],
+  ['check', 'שחמט', (x) => { for (let r = 0; r * 56 < H; r++) for (let i = r % 2; i * 56 < W; i += 2) x.fillRect(i * 56 + 3, r * 56 + 3, 50, 50); }],
+  ['net', 'רשת', (x) => { for (let y = 6; y < H; y += 46) for (let xx = 6; xx < W; xx += 46) x.fillRect(xx, y, 34, 34); }],
   ['stripes', 'פסים', (x) => { for (let y = 20; y < H; y += 64) { x.beginPath(); x.roundRect(30, y, W - 60, 30, 15); x.fill(); } }],
 ];
-const stencilCache = new Map();
+// The same stencil every time it is made, though its bubbles fall at random.
+function steady(fn) { const real = Math.random; let n = 7; Math.random = () => { n = (n * 16807) % 2147483647; return n / 2147483647; }; try { fn(); } finally { Math.random = real; } }
+let inHand = null; // only the stencil in use is kept at full size: each is as large as a page
 export const STENCILS = STENCIL_DEFS.map(([id, name]) => ({ id, name }));
 export function getStencil(id) {
-  if (!stencilCache.has(id)) {
+  if (!inHand || inHand.id !== id) {
     const def = STENCIL_DEFS.find((d) => d[0] === id); if (!def) return null;
-    const mask = mk(), x = mask.getContext('2d'); x.fillStyle = '#fff'; x.strokeStyle = '#fff'; def[2](x);
+    const mask = mk(), x = mask.getContext('2d'); x.fillStyle = '#fff'; x.strokeStyle = '#fff'; steady(() => def[2](x));
     const sheet = mk(), s = sheet.getContext('2d');
     s.fillStyle = 'rgba(108,120,134,.34)'; s.fillRect(0, 0, W, H);
     s.globalCompositeOperation = 'destination-out'; s.drawImage(mask, 0, 0);
-    stencilCache.set(id, { id, mask, sheet });
+    inHand = { id, mask, sheet };
   }
-  return stencilCache.get(id);
+  return inHand;
 }
-export function stencilThumb(id, size = 56) {
-  const st = getStencil(id), c = mk(size, size), x = c.getContext('2d');
-  x.fillStyle = '#8D8698'; x.fillRect(0, 0, size, size);
-  x.globalCompositeOperation = 'destination-out'; x.drawImage(st.mask, 250, 450, 300, 300, 0, 0, size, size);
-  return c;
+const stencilUrls = new Map();
+export function stencilThumb(id) { // drawn small from the start, as the address of a picture
+  if (!stencilUrls.has(id)) {
+    const size = 112, k = size / 300, hole = mk(size, size), x = hole.getContext('2d'); x.fillStyle = '#fff'; x.strokeStyle = '#fff'; x.scale(k, k); const at = { mandala: [350, 550], rays: [350, 550], fern: [30, 450] }[id] || [250, 450]; x.translate(-at[0], -at[1]);
+    const def = STENCIL_DEFS.find((d) => d[0] === id); steady(() => def[2](x));
+    const c = mk(size, size), y = c.getContext('2d'); y.fillStyle = '#8D8698'; y.fillRect(0, 0, size, size); y.globalCompositeOperation = 'destination-out'; y.drawImage(hole, 0, 0);
+    stencilUrls.set(id, c.toDataURL());
+  }
+  return stencilUrls.get(id);
 }
 
 // ---------- stamps: paths in a 100 x 100 box ----------
@@ -244,6 +300,26 @@ export const STAMPS = [
   { id: 'star', name: 'כוכב', fill: 'M50 4 l12 30 32 3 -24 21 8 32 -28 -17 -28 17 8 -32 -24 -21 32 -3 z' },
   { id: 'heart', name: 'לב', fill: 'M50 92 C 8 62 6 22 28 14 C 40 10 48 18 50 26 C 52 18 60 10 72 14 C 94 22 92 62 50 92 Z' },
   { id: 'bird', name: 'ציפור', fill: 'M8 62 C 10 36 34 22 58 28 L 92 18 L 78 40 C 86 62 68 82 42 84 C 22 84 8 76 8 62 Z M40 84 l-4 12 h5 l5 -12 z' },
+  { id: 'leaf1', name: 'עלה', fill: 'M50 96 C 8 70 12 26 50 4 C 88 26 92 70 50 96 Z M48 90 L48 60 L30 46 L32 43 L48 54 L48 38 L36 28 L38 25 L48 33 L48 14 L52 14 L52 33 L62 25 L64 28 L52 38 L52 54 L68 43 L70 46 L52 60 L52 90 Z' },
+  { id: 'daisy', name: 'חיננית', fill: 'M50 50 m-11 0 a11 11 0 1 0 22 0 a11 11 0 1 0 -22 0 M50 35 C 38 26 40 6 50 4 C 60 6 62 26 50 35 Z M50 65 C 38 74 40 94 50 96 C 60 94 62 74 50 65 Z M35 50 C 26 62 6 60 4 50 C 6 40 26 38 35 50 Z M65 50 C 74 62 94 60 96 50 C 94 40 74 38 65 50 Z M39.4 39.4 C 24 42 13 26 17 17 C 26 13 42 24 39.4 39.4 Z M60.6 39.4 C 76 42 87 26 83 17 C 74 13 58 24 60.6 39.4 Z M39.4 60.6 C 24 58 13 74 17 83 C 26 87 42 76 39.4 60.6 Z M60.6 60.6 C 76 58 87 74 83 83 C 74 87 58 76 60.6 60.6 Z' },
+  { id: 'tulip', name: 'צבעוני', fill: 'M48 50 H52 V98 H48 Z M50 52 C 28 52 24 28 30 8 L41 22 L50 4 L59 22 L70 8 C 76 28 72 52 50 52 Z M48 92 C 26 88 22 70 24 60 C 40 64 48 78 48 92 Z M52 92 C 74 88 78 70 76 60 C 60 64 52 78 52 92 Z' },
+  { id: 'mush', name: 'פטרייה', fill: 'M6 54 C 8 20 34 8 50 8 C 66 8 92 20 94 54 Z M38 58 H62 C 60 72 64 84 68 94 H32 C 36 84 40 72 38 58 Z M32 34 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M58 24 m-6 0 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0 M74 42 m-5 0 a5 5 0 1 0 10 0 a5 5 0 1 0 -10 0' },
+  { id: 'butter', name: 'פרפר', fill: 'M48 30 C 40 4 6 4 6 26 C 6 44 28 50 46 50 C 24 52 14 64 20 78 C 28 92 46 78 48 58 Z M52 30 C 60 4 94 4 94 26 C 94 44 72 50 54 50 C 76 52 86 64 80 78 C 72 92 54 78 52 58 Z', stroke: 'M50 28 V80 M50 28 L42 12 M50 28 L58 12', w: 3 },
+  { id: 'cat', name: 'חתול', fill: 'M20 92 C 16 62 24 48 34 42 L30 12 L44 24 H56 L70 12 L66 42 C 76 48 84 62 80 92 Z M40 32 m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0 M60 32 m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0 M50 38 l-4 -3 h8 z' },
+  { id: 'fish', name: 'דג', fill: 'M4 50 C 18 24 50 20 70 44 L94 24 V76 L70 56 C 50 80 18 76 4 50 Z M24 44 m-4 0 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0' },
+  { id: 'moon1', name: 'ירח', fill: 'M66 6 C 12 2 2 82 52 95 C 66 98 80 92 88 82 C 40 88 34 28 66 6 Z' },
+  { id: 'sun1', name: 'שמש', fill: 'M50 30 a20 20 0 1 0 0.1 0 Z', stroke: 'M50 5 V18 M50 82 V95 M5 50 H18 M82 50 H95 M18 18 L28 28 M72 72 L82 82 M82 18 L72 28 M28 72 L18 82', w: 6 },
+  { id: 'cloud1', name: 'ענן', fill: 'M26 80 C 2 80 2 48 24 48 C 24 20 62 16 68 42 C 94 38 100 78 74 80 Z' },
+  { id: 'cup1', name: 'כוס קפה', fill: 'M14 38 H74 V46 C 94 44 96 74 71 74 C 68 86 60 90 54 90 H34 C 22 90 14 76 14 38 Z M74 54 V67 C 85 67 85 54 74 54 Z', stroke: 'M32 28 C 26 20 38 16 32 7 M46 28 C 40 20 52 16 46 7 M60 28 C 54 20 66 16 60 7', w: 4 },
+  { id: 'feather', name: 'נוצה', fill: 'M20 96 L24 98 L34 78 C 74 74 92 38 88 4 C 48 8 22 38 28 74 Z M32 70 L74 20 L36 72 Z M40 52 L36 40 L44 47 Z M54 60 L68 60 L58 54 Z' },
+  { id: 'arrow1', name: 'חץ', stroke: 'M8 50 H88 M66 28 L90 50 L66 72 M8 50 L20 38 M8 50 L20 62 M20 50 L32 38 M20 50 L32 62', w: 6 },
+  { id: 'spiral', name: 'ספירלה', stroke: 'M50 50 C 54 44 62 50 58 58 C 52 68 36 62 36 48 C 36 32 56 26 68 36 C 84 50 76 78 52 80 C 24 82 12 54 22 34 C 32 14 58 8 76 18', w: 6 },
+  { id: 'wave1', name: 'גלים', stroke: 'M4 30 C 14 14 24 14 34 30 C 44 46 54 46 64 30 C 74 14 84 14 96 30 M4 54 C 14 38 24 38 34 54 C 44 70 54 70 64 54 C 74 38 84 38 96 54 M4 78 C 14 62 24 62 34 78 C 44 94 54 94 64 78 C 74 62 84 62 96 78', w: 6 },
+  { id: 'grid1', name: 'נקודות', fill: [14, 38, 62, 86].flatMap((y) => [14, 38, 62, 86].map((x) => `M${x} ${y} m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0`)).join(' ') },
+  { id: 'lace1', name: 'עיגול תחרה', stroke: 'M50 22 a28 28 0 1 0 0.1 0 Z', w: 5, fill: Array.from({ length: 16 }, (_, i) => { const x = 50 + Math.cos(i * 0.3927) * 41, y = 50 + Math.sin(i * 0.3927) * 41; return `M${x.toFixed(1)} ${y.toFixed(1)} m-6 0 a6 6 0 1 0 12 0 a6 6 0 1 0 -12 0`; }).join(' ') + ' M50 38 a12 12 0 1 0 0.1 0 Z' },
+  { id: 'bike', name: 'אופניים', stroke: 'M24 48 a18 18 0 1 0 0.1 0 Z M76 48 a18 18 0 1 0 0.1 0 Z M24 66 L40 40 H66 L48 66 H24 M48 66 L38 32 H30 M66 40 L76 66 M66 40 L62 28 H74', w: 4 },
+  { id: 'crown', name: 'כתר', fill: 'M10 84 L4 28 L28 50 L50 12 L72 50 L96 28 L90 84 Z M18 70 H82 V76 H18 Z' },
+  { id: 'eye', name: 'עין', fill: 'M4 54 C 26 20 74 20 96 54 C 74 86 26 86 4 54 Z M50 34 a20 20 0 1 0 0.1 0 Z M50 44 a10 10 0 1 0 0.1 0 Z', stroke: 'M22 28 L14 16 M40 20 L36 6 M60 20 L64 6 M78 28 L86 16', w: 4 },
 ];
 export function stampCanvas(stamp, size, color) {
   const pad = Math.ceil(size * 0.08), c = mk(size + pad * 2, size + pad * 2), x = c.getContext('2d');
@@ -262,12 +338,14 @@ export function stampCanvas(stamp, size, color) {
   for (let i = 0; i < 4; i++) { x.globalAlpha = rnd(0.15, 0.4); x.beginPath(); x.ellipse(rnd(c.width), rnd(c.height), rnd(size * 0.06, size * 0.2), rnd(size * 0.03, size * 0.08), rnd(3), 0, 7); x.fill(); }
   return c;
 }
-export function stampThumb(stamp, size = 44) {
+const stampUrls = new Map();
+export function stampThumb(stamp, size = 88) {
+  if (stampUrls.has(stamp.id)) return stampUrls.get(stamp.id);
   const c = mk(size, size), x = c.getContext('2d');
   x.scale(size / 100, size / 100); x.fillStyle = INK; x.strokeStyle = INK; x.lineCap = 'round'; x.lineJoin = 'round';
   if (stamp.fill) x.fill(new Path2D(stamp.fill), 'evenodd');
   if (stamp.stroke) { x.lineWidth = stamp.w || 4; x.stroke(new Path2D(stamp.stroke)); }
-  return c;
+  stampUrls.set(stamp.id, c.toDataURL()); return stampUrls.get(stamp.id);
 }
 
 // ---------- text pieces ----------

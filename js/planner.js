@@ -349,6 +349,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     return el;
   }));
   root.classList.add('planner', 'grid'); root.classList.toggle('readonly', readonly); root.classList.toggle('editing', !!edit);
+  keepFit(root);
   onrender();
 }
 
@@ -392,6 +393,19 @@ function dress(el, st) {
 // ---- the dot grid: 19 squares across and 27 down, between the dots of the page ----
 const place = (b) => ({ insetInlineStart: `${2.5 + 5 * b.x}%`, top: `${(25 + 50 * b.y) / 14}%`, width: `${5 * b.w}%`, height: `${(50 * b.h) / 14}%` });
 // Type size and the size of one square, for a page shown `width` pixels wide.
+// The rows of a month in the yearly plan always fit its box: when there are many, their writing gets smaller, and only theirs.
+function fitMonths(root) {
+  for (const box of root.querySelectorAll('.pl-ybox')) {
+    const list = box.querySelector('.pl-yitems'); if (!list) continue;
+    list.classList.remove('tight'); list.style.fontSize = '';
+    const end = box.getBoundingClientRect(); if (!end.height || !list.lastElementChild) continue;
+    const over = () => { let b = 0; for (const el of list.children) b = Math.max(b, el.getBoundingClientRect().bottom); return b > end.bottom + 1; };
+    if (!over()) continue;
+    list.classList.add('tight'); for (let k = 1; over() && k > 0.28; k *= 0.94) list.style.fontSize = k + 'em';
+  }
+}
+const fitting = new WeakSet();
+function keepFit(root) { if (fitting.has(root)) fitMonths(root); else { fitting.add(root); new ResizeObserver(() => fitMonths(root)).observe(root); } }
 export function sizePlanner(el, width) { el.style.fontSize = width / 36 + 'px'; el.style.setProperty('--cell', width / 20 + 'px'); }
 const B = (t, x, y, w, h, o = {}) => ({ t, x, y, w, h, ...o });
 // The ready-made arrangements. A page that was arranged by hand keeps its own list of blocks instead.

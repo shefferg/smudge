@@ -8,25 +8,41 @@ import { guide } from './guide.js';
 import { workshop, stepPicture } from './workshops.js';
 import { getLang } from './i18n.js';
 import { Engine, TOOLS } from './engine.js';
-import { toolPicture, panPicture } from './toolart.js';
+import { toolPicture, panPicture, USES_COLOR } from './toolart.js';
 import { PALETTES, INK, STENCILS, stencilThumb, STAMPS, stampThumb, getPapers, PAPER_FAMILIES, PUNCHES, punchPath, TEXT_STYLES, W, H, mk } from './assets.js';
 import { renderPlanner, plannerTitle, avoidGlued, sizePlanner } from './planner.js';
 import { STICKERS, stickerCanvas, stickerUrl } from './stickers.js';
 
 // The kinds of layer. A page starts with one of each, in this order from the bottom up.
 export const KINDS = [
-  { name: 'רקע', sub: 'מורחים צבע על העמוד', tools: ['roller', 'flat', 'water', 'sponge', 'splatter', 'gesso', 'bgphoto', 'wipe'] },
-  { name: 'טקסטורה', sub: 'שבלונות וחותמות מעל מה שמתחת', tools: ['sponge', 'roller', 'stamp', 'wipe'] },
-  { name: 'קולאז׳', sub: 'מדבקות, נייר, וואשי ותמונות', tools: ['sticker', 'torn', 'cut', 'punch', 'washi', 'photo', 'wipe'] },
-  { name: 'סימנים', sub: 'קווים ופרטים בעט', tools: ['liner', 'bold', 'marker', 'brushpen', 'pencil', 'pastel', 'wipe'] },
-  { name: 'מילים', sub: 'מילה או משפט, בכתב שבוחרים', tools: ['text:hand', 'text:stamp', 'text:cut', 'text:sticker', 'text:type', 'wipe'] },
+  { name: 'רקע', sub: 'מורחים צבע על העמוד', tools: ['pick', 'roller', 'flat', 'water', 'sponge', 'splatter', 'gesso', 'bgphoto', 'wipe'] },
+  { name: 'טקסטורה', sub: 'שבלונות וחותמות מעל מה שמתחת', tools: ['pick', 'sponge', 'roller', 'stamp', 'wipe'] },
+  { name: 'קולאז׳', sub: 'מדבקות, נייר, וואשי ותמונות', tools: ['pick', 'sticker', 'stamp', 'torn', 'cut', 'punch', 'washi', 'photo', 'wipe'] },
+  { name: 'סימנים', sub: 'קווים ופרטים בעט', tools: ['pick', 'liner', 'bold', 'marker', 'brushpen', 'pencil', 'pastel', 'wipe'] },
+  { name: 'מילים', sub: 'מילה או משפט, בכתב שבוחרים', tools: ['pick', 'text:hand', 'text:stamp', 'text:cut', 'text:sticker', 'text:type', 'wipe'] },
 ];
 const HINTS = {
+  pick: 'נוגעים בכל פרט בעמוד, מכל שכבה, כדי לתקן, להגדיל, להזיז או למחוק. נגיעה שנייה באותו מקום בוחרת את מה שמתחתיו',
   sticker: 'בוחרים מדבקה, והיא מחכה על העמוד. מזיזים, מגדילים ומדביקים',
   torn: 'מציירים צורה באצבע, והנייר נקרע לפיה', cut: 'מציירים צורה באצבע, והמספריים גוזרים אותה', punch: 'נגיעה מניחה צורה מנוקבת מהנייר. מזיזים ומדביקים',
   washi: 'גוררים מקצה לקצה כדי להדביק פס', stamp: 'נגיעה מטביעה. כל הטבעה יוצאת קצת אחרת', photo: 'תמונה או ציור משלך, כמו הדפס שמדביקים', bgphoto: 'תמונה שממלאת את העמוד. אפשר להזיז, להגדיל ולסובב לפני שמדביקים',
 };
 const MAX_LAYERS = 8;
+
+const icons = new Map();
+const punchIcon = (shape) => { if (!icons.has(shape)) { const cv = mk(88, 88), c = cv.getContext('2d'); c.fillStyle = '#C9A77A'; c.fill(punchPath(shape, 68, 10), 'evenodd'); icons.set(shape, cv.toDataURL()); } return icons.get(shape); };
+// A small picture that is drawn by code. The first time it is made after the tray is already on the screen, a few in each frame, so nothing waits for it.
+const made = new Map(), queue = []; let making = false;
+function makeSome() {
+  const t = performance.now();
+  while (queue.length && performance.now() - t < 8) { const { key, fn, img } = queue.shift(); if (!img.isConnected) continue; if (!made.has(key)) { if (made.size > 400) made.clear(); made.set(key, fn()); } img.src = made.get(key); }
+  if (queue.length) requestAnimationFrame(makeSome); else making = false;
+}
+const pic = (key, fn) => {
+  const img = h('img', { alt: '', draggable: 'false' });
+  if (made.has(key)) img.src = made.get(key); else { queue.push({ key, fn, img }); if (!making) { making = true; requestAnimationFrame(() => requestAnimationFrame(makeSome)); } }
+  return img;
+};
 
 export async function openStudio(root, page, { onExit }) {
   let palette = (await store.meta('palette')) || 0;
@@ -45,16 +61,19 @@ export async function openStudio(root, page, { onExit }) {
 
   const kindOf = () => KINDS[eng.kinds[eng.active]];
   const lastTool = new Map(); // layer id -> the tool last used on it
-  const toolOf = (i) => lastTool.get(eng.ids[i]) || KINDS[eng.kinds[i]].tools[0];
+  const toolOf = (i) => lastTool.get(eng.ids[i]) || KINDS[eng.kinds[i]].tools[1]; // the first is for picking things up
   let textStyle = 'hand';
   eng.setLayer(Math.max(0, eng.kinds.indexOf(planner ? 3 : 0))); eng.setTool(toolOf(eng.active));
   eng.color = PALETTES[palette].colors[0];
 
   // ---- saving ----
+  const oldWords = (page.words || []).filter((w) => !eng.words().includes(w)); // words that set into the picture on older pages
+  const sliders = {};
   let timer, saving = Promise.resolve(), gone = false, stale = false; // stale: the order of the layers changed, so the page's picture has to be made again // once the page is deleted nothing may save it again
   const save = () => (saving = saving.then(async () => {
     if (gone) return;
-    const n = await eng.save((id, blob) => store.putBlob(`${page.id}:${id}`, blob));
+    const n = await eng.save((id, rec) => store.putBlob(`${page.id}:${id}`, rec));
+    if (n) page.words = [...oldWords, ...eng.words()].slice(-80); // kept for the search
     if (n || stale) { stale = false; page.thumb = cover ? eng.artOnly(0.5).toDataURL('image/png') : eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.thumbSig = JSON.stringify(eng.ids); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
   }));
   // The journal's writing moves out of the way of whatever is glued on the page.
@@ -62,7 +81,7 @@ export async function openStudio(root, page, { onExit }) {
   const makeRoom = () => { if (planner) avoidGlued(ghost, wrap, eng.gluedMask()); };
   eng.onchange = () => { clearTimeout(timer); timer = setTimeout(save, 700); paintBar(); clearTimeout(roomTimer); roomTimer = setTimeout(makeRoom, 120); };
   eng.onpiece = () => paintTray();
-  eng.onword = (t) => { page.words = [...(page.words || []), t].slice(-60); }; // kept for the search; the picture itself holds no text
+  eng.onadjust = (o) => { if (sliders.s) { sliders.s.value = Math.round(o.s * 100); sliders.r.value = Math.round(o.r * 57.3); } }; // the handle on the page and the sliders tell the same story
   if (page.stack && page.thumb && page.thumbSig !== JSON.stringify(eng.ids)) { stale = true; timer = setTimeout(save, 300); } // its picture shows an older order of the layers
   const saveStack = () => { if (gone) return null; page.stack = { layers: eng.stackDefs, split: eng.split }; stale = true; makeRoom(); clearTimeout(timer); timer = setTimeout(save, 400); return store.putPage(page); };
 
@@ -156,19 +175,19 @@ export async function openStudio(root, page, { onExit }) {
   }
   // ---- trimming a picture before it is glued ----
   function cropSheet() {
-    const p = eng.piece; if (!p || !p.src) return;
-    const src = p.src, SW = src.width, SH = src.height, PAD = 12, k = Math.min((Math.min(innerWidth, 620) - 56 - PAD * 2) / SW, (innerHeight * 0.44) / SH), dpr = Math.min(2, window.devicePixelRatio || 1); // PAD: room round the picture, so the corners can be seen and caught at its very edge
+    const p = eng.piece; if (!p || !p.photo) return;
+    const src = p.cv, SW = src.width, SH = src.height, PAD = 12, k = Math.min((Math.min(innerWidth, 620) - 56 - PAD * 2) / SW, (innerHeight * 0.44) / SH), dpr = Math.min(2, window.devicePixelRatio || 1); // PAD: room round the picture, so the corners can be seen and caught at its very edge
     const vw = Math.round(SW * k), vh = Math.round(SH * k), MIN = Math.min(SW, SH, 44 / k), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     const view = h('canvas', { class: 'crop-view', width: Math.round((vw + PAD * 2) * dpr), height: Math.round((vh + PAD * 2) * dpr), style: { width: vw + PAD * 2 + 'px', height: vh + PAD * 2 + 'px' }, role: 'img', 'aria-label': 'התמונה, עם מסגרת החיתוך' }), c = view.getContext('2d');
     const whole = () => ({ x: 0, y: 0, w: SW, h: SH });
-    let r = p.crop ? { x: p.crop.x, y: p.crop.y, w: p.crop.w, h: p.crop.h } : whole(), round = !!(p.crop && p.crop.round), ratio = round ? 1 : null, mode = round ? 'round' : 'free', grab = null;
+    let r = p.crop ? { x: p.crop.x, y: p.crop.y, w: p.crop.w, h: p.crop.h } : whole(), shape = (p.crop && p.crop.shape) || null, ratio = null, mode = 'free', grab = null;
+    const cut = () => { const o = new Path2D(); o.addPath(punchPath(shape, 100), new DOMMatrix().translate(r.x, r.y).scale(r.w / 100, r.h / 100)); return o; };
     const draw = () => {
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, view.width, view.height); c.setTransform(dpr * k, 0, 0, dpr * k, PAD * dpr, PAD * dpr); c.drawImage(src, 0, 0);
-      c.fillStyle = 'rgba(20,18,16,.62)'; c.beginPath(); c.rect(0, 0, SW, SH);
-      if (round) c.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, 7); else c.rect(r.x, r.y, r.w, r.h);
-      c.fill('evenodd');
-      c.strokeStyle = '#FFFDF9'; c.lineWidth = 1.5 / k; c.setLineDash(round ? [6 / k, 5 / k] : []); c.strokeRect(r.x, r.y, r.w, r.h); c.setLineDash([]);
-      if (round) { c.beginPath(); c.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, 7); c.stroke(); }
+      const hole = new Path2D(); hole.rect(0, 0, SW, SH); if (shape) hole.addPath(cut()); else hole.rect(r.x, r.y, r.w, r.h);
+      c.fillStyle = 'rgba(20,18,16,.62)'; c.fill(hole, 'evenodd');
+      c.strokeStyle = '#FFFDF9'; c.lineWidth = 1.5 / k; c.setLineDash(shape ? [6 / k, 5 / k] : []); c.strokeRect(r.x, r.y, r.w, r.h); c.setLineDash([]);
+      if (shape) c.stroke(cut());
       const L = Math.min(20 / k, r.w / 3, r.h / 3); c.lineWidth = 5 / k; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); // the corners to pull
       for (const [x, y, sx, sy] of [[r.x, r.y, 1, 1], [r.x + r.w, r.y, -1, 1], [r.x, r.y + r.h, 1, -1], [r.x + r.w, r.y + r.h, -1, -1]]) { c.moveTo(x, y + L * sy); c.lineTo(x, y); c.lineTo(x + L * sx, y); }
       c.strokeStyle = 'rgba(20,18,16,.75)'; c.lineWidth = 8 / k; c.stroke(); c.strokeStyle = '#FFFDF9'; c.lineWidth = 4.5 / k; c.stroke(); // dark under white: seen on any picture
@@ -203,44 +222,74 @@ export async function openStudio(root, page, { onExit }) {
       draw();
     });
     const drop = () => { grab = null; }; view.addEventListener('pointerup', drop); view.addEventListener('pointercancel', drop);
-    const MODES = [['free', 'חופשי', null], ['sq', 'ריבוע', 1], ['tall', 'לאורך 3:4', 3 / 4], ['wide', 'לרוחב 4:3', 4 / 3], ['round', 'עיגול', 1]];
-    const chips = h('div', { class: 'chips' });
-    const paint = () => chips.replaceChildren(...MODES.map(([id, name, rt]) => h('button', { type: 'button', class: 'chip' + (mode === id ? ' on' : ''), 'aria-pressed': String(mode === id), onclick: () => {
-      mode = id; ratio = rt; round = id === 'round';
+    const MODES = [['free', 'חופשי', null], ['sq', 'ריבוע', 1], ['tall', 'לאורך 3:4', 3 / 4], ['wide', 'לרוחב 4:3', 4 / 3]];
+    const chips = h('div', { class: 'chips' }), shapes = h('div', { class: 'picker shapes', role: 'group', 'aria-label': 'צורות חיתוך' });
+    const setMode = (id) => {
+      mode = id; ratio = MODES.find((m) => m[0] === id)[2];
       if (ratio) { const w = r.w / r.h > ratio ? r.h * ratio : r.w, hh = w / ratio; r = { x: r.x + (r.w - w) / 2, y: r.y + (r.h - hh) / 2, w, h: hh }; }
       paint(); draw();
-    } }, name)));
+    };
+    const buttons = [[null, 'מלבן'], ...PUNCHES].map(([id, name]) => h('button', { type: 'button', class: 'pick light', 'data-shape': id || 'none', 'aria-label': name, title: name, onclick: () => { shape = id; if (id && mode === 'free') setMode('sq'); else { paint(); draw(); } } }, h('img', { alt: '', draggable: 'false', src: punchIcon(id || 'square') })));
+    shapes.replaceChildren(...buttons);
+    const paint = () => {
+      chips.replaceChildren(...MODES.map(([id, name]) => h('button', { type: 'button', class: 'chip' + (mode === id ? ' on' : ''), 'aria-pressed': String(mode === id), onclick: () => setMode(id) }, name)));
+      buttons.forEach((b) => b.classList.toggle('on', b.dataset.shape === (shape || 'none')));
+    };
     paint(); draw();
     sheet('לחתוך את התמונה', h('div', { class: 'helpers' },
       h('p', { class: 'muted' }, 'מושכים את הפינות או את הצדדים. גרירה בתוך המסגרת מזיזה אותה.'),
-      view, chips,
+      view, h('b', {}, 'צורה'), shapes, h('b', {}, 'יחס'), chips,
       h('div', { class: 'piece-row' },
-        h('button', { class: 'btn', onclick: () => { r = whole(); mode = 'free'; ratio = null; round = false; paint(); draw(); } }, 'כל התמונה'),
-        h('button', { class: 'btn primary', onclick: () => { const all = !round && r.w > SW - 1 && r.h > SH - 1; closeSheet(); eng.cropPiece(all ? null : r, round); paintTray(); } }, 'לחתוך'))));
+        h('button', { class: 'btn', onclick: () => { r = whole(); mode = 'free'; ratio = null; shape = null; paint(); draw(); } }, 'כל התמונה'),
+        h('button', { class: 'btn primary', onclick: () => { const all = !shape && r.w > SW - 1 && r.h > SH - 1; closeSheet(); eng.cropPiece(all ? null : r, shape); paintTray(); } }, 'לחתוך'))));
   }
   let custom = null; // a colour mixed by hand
   let stickerCat = 0, stickerId = null;
   const paperFam = { strip: 3, other: 0 }; // washi opens on the tapes, the rest on plain papers
-  const punchIcon = (shape) => { const cv = mk(64, 64), c = cv.getContext('2d'); c.fillStyle = '#C9A77A'; c.fill(punchPath(shape, 48, 8), 'evenodd'); return cv; };
+  const HAND = 'M9 11V5.5a1.5 1.5 0 013 0V10m0-1.5a1.5 1.5 0 013 0V11m0-1a1.5 1.5 0 013 0v4.5c0 3.6-2.2 6-5.6 6-2.6 0-4-1-5.3-3.2L4.6 13.4c-.9-1.6 1.2-2.8 2.3-1.4L9 14.5V11M4 7V4h3M20 7V4h-3';
   const sample = (id) => {
+    if (id === 'pick') return h('span', { class: 'tool-card pick-card' }, svg(HAND, 34));
     if (id.startsWith('text:')) return h('span', { class: 'tool-card' }, h('span', { class: 'tool-sample s-' + id.replace(':', '-') }, { hand: 'שלום', stamp: 'אבג', cut: 'היום', sticker: 'תודה', type: 'אבגד' }[id.slice(5)]));
-    return h('span', { class: 'tool-card' }, h('img', { alt: '', draggable: 'false', src: toolPicture(id, eng.color) }));
+    return h('span', { class: 'tool-card' }, pic('tool ' + id + (USES_COLOR.has(id) ? eng.color : ''), () => toolPicture(id, eng.color)));
   };
   const toolName = (id) => (id.startsWith('text:') ? TEXT_STYLES.find((s) => s.id === id.slice(5)).name : TOOLS[id].name);
   const sec = (label, ...extra) => h('div', { class: 'sec' }, h('span', {}, label), ...extra);
+  // Every list stays where it was scrolled to, also when the tray is drawn again or gives way to a thing in hand.
+  const scrolls = new Map(), rowKey = (el) => [el.getAttribute('aria-label'), el.classList.contains('tools') ? eng.ids[eng.active] : el.classList.contains('cats') ? '' : el.dataset.set || ''].join('|');
+  const rowsOf = () => tray.querySelectorAll('.picker, .tools, .tin');
+  let trayKey = null;
+  const fill = (key, ...kids) => {
+    if (trayKey) scrolls.set(trayKey, tray.scrollTop);
+    tray.replaceChildren(...kids.flat().filter(Boolean));
+    for (const el of rowsOf()) { const k = el._key = rowKey(el), at = scrolls.get(k); if (at) el.scrollLeft = at; else { const on = el.querySelector('.on'); if (on && el.scrollWidth > el.clientWidth) { const a = on.getBoundingClientRect(), b = el.getBoundingClientRect(); if (a.left < b.left || a.right > b.right) el.scrollLeft += (a.left + a.right - b.left - b.right) / 2; } } }
+    trayKey = key; tray.scrollTop = scrolls.get(key) || 0;
+  };
+  tray.addEventListener('scroll', (e) => { if (e.target._key) scrolls.set(e.target._key, e.target.scrollLeft); }, true);
+  const NAMES = { stroke: 'קו או משיחת צבע', stamp: 'חותמת', paper: 'נייר', tape: 'וואשי', punch: 'צורה מנייר', sticker: 'מדבקה', photo: 'תמונה', word: 'מילה' };
+  function paintPiece() {
+    const p = eng.piece, row = (...k) => h('div', { class: 'piece-row' }, ...k);
+    const range = (attrs, set) => h('input', { type: 'range', ...attrs, oninput: (e) => { set(+e.target.value); eng.render(); } });
+    sliders.s = range({ min: 10, max: 300, value: Math.round(p.s * 100) }, (v) => { p.s = v / 100; }); sliders.r = range({ class: 'even', min: -180, max: 180, value: Math.round(p.r * 57.3) }, (v) => { p.r = v / 57.3; });
+    const pct = h('b', { class: 'pct' }, Math.round(p.a * 100) + '%');
+    const act = (d, name, fn, cls = '') => h('button', { class: 'act ' + cls, onclick: fn }, svg(d, 20), h('span', {}, name));
+    const order = (up) => () => { const o = eng.reorder(up); toast(!o ? (up ? 'זה כבר מעל הכול' : 'זה כבר מתחת לכול') : o.kind === 'base' ? (up ? 'עלה שלב אחד' : 'ירד שלב אחד') : tr(up ? 'עכשיו מעל: {n}' : 'עכשיו מתחת: {n}', { n: tr(NAMES[o.kind]) })); };
+    const top = () => { let n = 0; while (n < 400 && eng.reorder(true)) n++; toast(n ? 'עכשיו מעל הכול' : 'זה כבר מעל הכול'); };
+    fill('piece', h('div', { class: 'tray-head' }, h('b', {}, p.fresh ? 'להניח במקום' : NAMES[p.kind]), h('span', {}, p.fresh ? 'גוררים על העמוד כדי להזיז, ואז מדביקים' : 'גוררים כדי להזיז. העיגול הוורוד מגדיל ומסובב')),
+      h('div', { class: 'acts' },
+        p.fresh ? null : act('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', 'למחוק', () => { eng.removePiece(); toast('נמחק. אפשר לבטל'); }, 'del'),
+        act('M5 4h14M12 20V8M7 13l5-5 5 5', 'מעל הכול', top, 'top'),
+        act('M12 19V6M7 11l5-5 5 5', 'שלב למעלה', order(true), 'up'),
+        act('M12 5v13M7 13l5 5 5-5', 'שלב למטה', order(false), 'down'),
+        act('M8 8h12v12H8zM16 8V4H4v12h4', 'לשכפל', () => eng.twinPiece()),
+        p.photo ? act('M6 2v16h16M2 6h16v16', p.crop ? 'לחתוך אחרת' : 'לחתוך את התמונה', cropSheet, 'crop') : null,
+        p.kind === 'word' ? act('M4 20l4-1L19 8l-3-3L5 16l-1 4zM14 7l3 3', 'לשנות את המילה', async () => { const t = await ask('מה לכתוב?', { value: p.word, ok: 'לשמור' }); if (t && eng.piece === p) eng.rewrite(t); }) : null),
+      row(h('label', { class: 'slider' }, 'גודל', sliders.s), h('label', { class: 'slider' }, 'סיבוב', sliders.r)),
+      row(h('label', { class: 'slider' }, 'אטימות', range({ class: 'even', min: 5, max: 100, step: 5, value: Math.round(p.a * 100), 'aria-label': 'אטימות באחוזים' }, (v) => { p.a = v / 100; pct.textContent = v + '%'; })), pct),
+      row(h('button', { class: 'btn', onclick: () => eng.cancelPiece() }, 'ביטול'), h('button', { class: 'btn primary', onclick: () => eng.glue() }, p.fresh ? 'להדביק' : 'סיום')));
+  }
   function paintTray() {
-    if (eng.piece) {
-      const p = eng.piece;
-      tray.replaceChildren(h('div', { class: 'tray-head' }, h('b', {}, 'להניח במקום'), h('span', {}, 'גוררים על העמוד כדי להזיז, ואז מדביקים')),
-        h('div', { class: 'piece-row' },
-          h('label', { class: 'slider' }, 'גודל', h('input', { type: 'range', min: 20, max: 300, value: Math.round(p.s * 100), oninput: (e) => { p.s = e.target.value / 100; eng.render(); } })),
-          h('label', { class: 'slider' }, 'סיבוב', h('input', { type: 'range', class: 'even', min: -180, max: 180, value: Math.round(p.r * 57.3), oninput: (e) => { p.r = e.target.value / 57.3; eng.render(); } }))),
-        // a picture from the gallery or the camera can be laid down partly see-through
-        p.photo ? (() => { const pct = h('b', { class: 'pct' }, Math.round(p.a * 100) + '%'); return h('div', { class: 'piece-row' }, h('label', { class: 'slider' }, 'אטימות', h('input', { type: 'range', class: 'even', min: 5, max: 100, step: 5, value: Math.round(p.a * 100), 'aria-label': 'אטימות התמונה באחוזים', oninput: (e) => { p.a = e.target.value / 100; pct.textContent = e.target.value + '%'; eng.render(); } }), pct)); })() : null,
-        p.src ? h('div', { class: 'piece-row start' }, h('button', { class: 'btn', onclick: cropSheet }, svg('M6 2v16h16M2 6h16v16', 18), p.crop ? 'לחתוך אחרת' : 'לחתוך את התמונה')) : null,
-        h('div', { class: 'piece-row' }, h('button', { class: 'btn', onclick: () => eng.cancelPiece() }, 'ביטול'), h('button', { class: 'btn primary', onclick: () => eng.glue() }, 'להדביק')));
-      return;
-    }
+    if (eng.piece) { paintPiece(); return; }
+    sliders.s = null;
     const L = kindOf(), cur = toolOf(eng.active), t = eng.tool, rows = [], shown = eng.vis[eng.active];
     rows.push(h('div', { class: 'tray-head' }, h('b', {}, L.name), h('span', {}, shown ? L.sub : 'השכבה מוסתרת כרגע'),
       h('button', { class: 'eye', 'aria-pressed': String(!shown), onclick: () => { eng.toggleVis(eng.active); makeRoom(); paintLayers(); paintTray(); } }, svg(shown ? EYE : EYE_OFF, 18), shown ? 'להסתיר' : 'להציג')));
@@ -250,24 +299,24 @@ export async function openStudio(root, page, { onExit }) {
     if (eng.kinds[eng.active] === 1 && t.kind === 'brush') {
       rows.push(sec('דרך שבלונה'), h('div', { class: 'picker', 'aria-label': 'שבלונות' },
         h('button', { class: 'pick text' + (!eng.stencil ? ' on' : ''), onclick: () => { eng.setStencil(null); paintTray(); } }, 'בלי שבלונה'),
-        ...STENCILS.map((s) => h('button', { class: 'pick' + (eng.stencil && eng.stencil.id === s.id ? ' on' : ''), 'aria-label': tr('שבלונת {n}', { n: tr(s.name) }), title: s.name, onclick: () => { eng.setStencil(s.id); paintTray(); } }, stencilThumb(s.id)))));
+        ...STENCILS.map((s) => h('button', { class: 'pick' + (eng.stencil && eng.stencil.id === s.id ? ' on' : ''), 'aria-label': tr('שבלונת {n}', { n: tr(s.name) }), title: s.name, onclick: () => { eng.setStencil(s.id); paintTray(); } }, pic('stencil ' + s.id, () => stencilThumb(s.id))))));
     }
     if (t.kind === 'stamp') {
       const turn = (el) => { el.style.transform = `rotate(${eng.stampAngle}rad)`; return el; };
-      const picks = h('div', { class: 'picker', 'aria-label': 'חותמות' }, ...STAMPS.map((s) => h('button', { class: 'pick light' + (eng.stampId === s.id ? ' on' : ''), 'aria-label': tr('חותמת {n}', { n: tr(s.name) }), title: s.name, onclick: () => { eng.stampId = s.id; paintTray(); } }, turn(stampThumb(s)))));
+      const picks = h('div', { class: 'picker', 'aria-label': 'חותמות' }, ...STAMPS.map((s) => h('button', { class: 'pick light' + (eng.stampId === s.id ? ' on' : ''), 'aria-label': tr('חותמת {n}', { n: tr(s.name) }), title: s.name, onclick: () => { eng.stampId = s.id; paintTray(); } }, turn(pic('stamp ' + s.id, () => stampThumb(s))))));
       rows.push(sec('איזו חותמת'), picks, sec('סיבוב'), h('label', { class: 'slider' }, svg('M20 12a8 8 0 11-3-6.2M20 4v4h-4', 18), h('input', { type: 'range', class: 'even', min: -180, max: 180, step: 5, value: Math.round(eng.stampAngle * 57.2958), 'aria-label': 'סיבוב החותמת', oninput: (e) => { eng.stampAngle = e.target.value / 57.2958; picks.querySelectorAll('canvas, img').forEach(turn); } }),
         h('button', { class: 'mini-btn', onclick: () => { eng.stampAngle = 0; paintTray(); } }, 'ישר')));
     }
-    if (t.kind === 'punch') rows.push(sec('איזו צורה'), h('div', { class: 'picker', 'aria-label': 'צורות' }, ...PUNCHES.map(([id, name]) => h('button', { class: 'pick light' + (eng.punchShape === id ? ' on' : ''), 'aria-label': name, title: name, onclick: () => { eng.punchShape = id; paintTray(); } }, punchIcon(id)))));
+    if (t.kind === 'punch') rows.push(sec('איזו צורה'), h('div', { class: 'picker', 'aria-label': 'צורות' }, ...PUNCHES.map(([id, name]) => h('button', { class: 'pick light' + (eng.punchShape === id ? ' on' : ''), 'aria-label': name, title: name, onclick: () => { eng.punchShape = id; paintTray(); } }, pic('punch ' + id, () => punchIcon(id))))));
     if (['lasso', 'punch', 'strip'].includes(t.kind)) {
       const slot = t.kind === 'strip' ? 'strip' : 'other', fam = PAPER_FAMILIES[paperFam[slot]], all = getPapers();
       rows.push(sec(t.kind === 'strip' ? 'איזה טייפ או נייר' : 'מאיזה נייר'),
         h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי נייר' }, ...PAPER_FAMILIES.map(([name], i) => h('button', { class: 'pick text' + (i === paperFam[slot] ? ' on' : ''), role: 'tab', 'aria-selected': String(i === paperFam[slot]), onclick: () => { paperFam[slot] = i; paintTray(); } }, name))),
-        h('div', { class: 'picker', 'aria-label': 'ניירות' }, ...fam[1].map((id) => all.find((p) => p.id === id)).filter(Boolean).map((p) => h('button', { class: 'pick paper' + (eng.paperId === p.id ? ' on' : ''), 'aria-label': p.name, title: p.name, style: { backgroundImage: `url(${p.url || (p.url = p.tile.toDataURL())})` }, onclick: () => { eng.paperId = p.id; paintTray(); } }))));
+        h('div', { class: 'picker', 'aria-label': 'ניירות', 'data-set': slot + paperFam[slot] }, ...fam[1].map((id) => all.find((p) => p.id === id)).filter(Boolean).map((p) => h('button', { class: 'pick paper' + (eng.paperId === p.id ? ' on' : ''), 'aria-label': p.name, title: p.name, onclick: () => { eng.paperId = p.id; paintTray(); } }, pic('paper ' + p.id, () => p.url || (p.url = p.tile.toDataURL()))))));
     }
     if (t.kind === 'sticker') {
       rows.push(sec('איזו מדבקה'), h('div', { class: 'picker cats', role: 'tablist', 'aria-label': 'סוגי מדבקות' }, ...STICKERS.map((cat, i) => h('button', { class: 'pick text' + (i === stickerCat ? ' on' : ''), role: 'tab', 'aria-selected': String(i === stickerCat), onclick: () => { stickerCat = i; paintTray(); } }, cat.name))),
-        h('div', { class: 'picker', 'aria-label': 'מדבקות' }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': tr('מדבקה: {n}', { n: tr(name) }), title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id, bare); eng.placeSticker(stickerCanvas(id, bare)); } }, h('img', { alt: '', draggable: 'false', loading: 'lazy', src: stickerUrl(id, bare) })))),
+        h('div', { class: 'picker', 'aria-label': 'מדבקות', 'data-set': stickerCat }, ...STICKERS[stickerCat].items.map(([id, name, , w]) => h('button', { class: 'pick sticker' + (w ? ' wide' : '') + (stickerId === id ? ' on' : ''), 'aria-label': tr('מדבקה: {n}', { n: tr(name) }), title: name, onclick: () => { stickerId = id; eng.sticker = () => stickerCanvas(id, bare); eng.placeSticker(stickerCanvas(id, bare)); } }, pic('sticker ' + id + bare + getLang(), () => stickerUrl(id, bare))))),
         h('div', { class: 'chips edge', role: 'group', 'aria-label': 'שוליים של המדבקה' }, ...[[false, 'עם שוליים לבנים'], [true, 'בלי שוליים']].map(([v, name]) => h('button', { class: 'chip small' + (bare === v ? ' on' : ''), 'aria-pressed': String(bare === v), onclick: () => { bare = v; store.setMeta('stickeredge', v ? 'bare' : 'edge'); if (stickerId) eng.sticker = () => stickerCanvas(stickerId, bare); paintTray(); } }, name))));
     }
     if (t.kind === 'photo') rows.push(h('div', { class: 'piece-row start' }, h('button', { class: 'btn primary', onclick: () => pickPhoto(false) }, 'מהגלריה או מקובץ'), h('button', { class: 'btn', onclick: () => pickPhoto(true) }, 'לצלם עכשיו')));
@@ -288,7 +337,7 @@ export async function openStudio(root, page, { onExit }) {
         h('button', { class: 'palette-btn', onclick: () => { palette = (palette + 1) % PALETTES.length; store.setMeta('palette', palette); eng.color = PALETTES[palette].colors[0]; paintTray(); toast(tr('פלטת {n}', { n: tr(PALETTES[palette].name) })); } }, svg('M7 7h11l-3-3M17 17H6l3 3', 16), 'פלטה אחרת')));
     }
     if (eng.active + 1 < eng.ids.length) rows.push(h('button', { class: 'next-layer', onclick: () => goLayer(eng.active + 1) }, tr('הלאה, לשכבת {n}', { n: tr(KINDS[eng.kinds[eng.active + 1]].name) }), svg('M15 5l-7 7 7 7', 16)));
-    tray.replaceChildren(...rows);
+    fill(eng.ids[eng.active] + eng.toolId, rows);
   }
 
   // ---- helpers sheet ----
@@ -347,6 +396,6 @@ export async function openStudio(root, page, { onExit }) {
   if (lesson) { readyStep(); paintLesson(); }
   root.replaceChildren(h('div', { class: 'studio' }, bar, strip, stage, tray));
   ro.observe(stage); fit(); paintLayers(); paintTray(); paintBar();
-  if (!lesson) guide('studio', [['.layers', 'כל לשונית היא שכבה: רקע, טקסטורה, קולאז׳, סימנים ומילים. עובדים על שכבה אחת בכל פעם.'], ['.tools', 'בוחרים כלי, ומציירים באצבע ישר על העמוד.'], ['.tin-row', 'כאן בוחרים צבע. הכפתור שלידו מחליף פלטה.'], ['.bb-undo', 'טעות? ביטול מחזיר צעד אחד אחורה.'], ['.bar-back', 'העמוד נשמר לבד. מכאן חוזרים ליומן.']]);
+  if (!lesson) guide('studio', [['.layers', 'כל לשונית היא שכבה: רקע, טקסטורה, קולאז׳, סימנים ומילים. עובדים על שכבה אחת בכל פעם.'], ['.tools', 'בוחרים כלי, ומציירים באצבע ישר על העמוד.'], ['.pick-card', 'משהו לא יצא טוב? בוחרים כאן, נוגעים בפרט בעמוד, ואז מגדילים, מזיזים, מעלים מעל אחרים או מוחקים.'], ['.tin-row', 'כאן בוחרים צבע. הכפתור שלידו מחליף פלטה.'], ['.bb-undo', 'טעות? ביטול מחזיר צעד אחד אחורה.'], ['.bar-back', 'העמוד נשמר לבד. מכאן חוזרים ליומן.']]);
   return { eng, flush: () => { clearTimeout(timer); return save(); }, destroy: async () => { ro.disconnect(); clearTimeout(timer); clearTimeout(roomTimer); await save(); } };
 }

@@ -12,7 +12,7 @@ let lang = 'he';
 
 export const getLang = () => lang;
 export const isRtl = () => (LANGS.find((l) => l.id === lang) || LANGS[0]).dir === 'rtl';
-export const deviceLang = () => (/^he|^iw/i.test(navigator.language || '') ? 'he' : 'en');
+export const deviceLang = () => (/^(he|iw)\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'he' : 'en');
 export function setLang(id) {
   lang = LANGS.some((l) => l.id === id) ? id : 'he';
   document.documentElement.lang = lang;

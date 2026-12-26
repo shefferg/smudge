@@ -223,6 +223,7 @@ export const TOOLS = {
   pencil: { name: 'עיפרון', kind: 'brush', size: [2, 9, 4], smooth: 0.5, tex: 'tooth', ...BR.pencil },
   pastel: { name: 'פסטל שמן', kind: 'brush', size: [8, 60, 24], smooth: 0.6, alpha: 0.95, tex: 'tooth2', ...BR.pastel },
   text: { name: 'מילים', kind: 'text' },
+  pick: { name: 'לבחור פרט', kind: 'pick' },
 };
 
 // One stroke of a real tool on any canvas (pixel coordinates). The pictures of the tools use it.
@@ -243,6 +244,68 @@ export function maskOf(canvases) {
   return any ? { w, h, a } : null;
 }
 
+// ---- the things on a page ----
+// A layer is a list of things, from the bottom up. Each is a picture with a place, a size and a turn, so it can be picked
+// up again, changed or taken away: a stroke, a stamp, a piece of paper, a sticker, a photo, a word.
+// { kind, cv, x, y, s, r, a, q, shadow, crop, word... }: x, y the middle, in page units; q picture dots per page unit.
+// kind 'base' is paint that has set: the art of older pages, and the oldest strokes once there are very many.
+const SET = new Set(['base']);
+// The part of the picture that shows: trimmed, and cut to a shape when it has one.
+function face(o) {
+  if (!o.crop) return o.cv;
+  const k = JSON.stringify(o.crop); if (o._v && o._k === k) return o._v;
+  const r = o.crop, cv = mk(Math.max(1, Math.round(r.w)), Math.max(1, Math.round(r.h))), x = cv.getContext('2d');
+  if (r.shape) { const fit = new Path2D(); fit.addPath(punchPath(r.shape, 100), new DOMMatrix().scale(cv.width / 100, cv.height / 100)); x.clip(fit, 'evenodd'); }
+  x.drawImage(o.cv, -Math.round(r.x), -Math.round(r.y)); o._v = cv; o._k = k; return cv;
+}
+export function drawThing(c, o) {
+  const f = face(o), k = o.s / (o.q || 1), hw = f.width / 2, hh = f.height / 2;
+  c.save();
+  if (o.r || k !== 1) { c.translate(o.x, o.y); c.rotate(o.r); c.scale(k, k); c.imageSmoothingQuality = 'high'; } else c.translate(o.x, o.y);
+  if (o.shadow) { c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 9; c.shadowOffsetY = 3; }
+  c.globalAlpha = o.a ?? 1; c.drawImage(f, -hw, -hh); c.restore();
+}
+function boxOf(o, m = 14) {
+  const f = face(o), k = o.s / (o.q || 1), w = f.width * k / 2, h = f.height * k / 2, cs = Math.abs(Math.cos(o.r)), sn = Math.abs(Math.sin(o.r));
+  const X = w * cs + h * sn + m, Y = w * sn + h * cs + m; return { x0: Math.floor(o.x - X), y0: Math.floor(o.y - Y), x1: Math.ceil(o.x + X), y1: Math.ceil(o.y + Y) };
+}
+const meets = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const join = (a, b) => (!a ? b : !b ? a : { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+// Is there anything of `o` inside this box?
+const probe = document.createElement('canvas'); probe.width = probe.height = 24; const px = probe.getContext('2d', { willReadFrequently: true });
+function touches(o, b) {
+  if (!meets(boxOf(o, 0), b)) return false;
+  px.setTransform(1, 0, 0, 1, 0, 0); px.clearRect(0, 0, 24, 24); px.setTransform(24 / (b.x1 - b.x0), 0, 0, 24 / (b.y1 - b.y0), 0, 0); px.translate(-b.x0, -b.y0);
+  drawThing(px, { ...o, shadow: false, a: 1 }); const d = px.getImageData(0, 0, 24, 24).data;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 24) return true; return false;
+}
+const bare = ({ _v, _k, rev, before, fresh, at, layer, ...o }) => o; // a thing without what belongs only to the moment it is held
+const copyOf = (src) => { const c = mk(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c; };
+// Things <-> what is stored: { v: 2, flat, items: [{ ..., blob }] }. `flat` is the whole layer as one picture, which is all
+// the book needs to show the page. Pages from before this hold only one flat picture for each layer.
+// (toBlob of an ordinary canvas waits for the browser to be idle, which can take seconds. An offscreen one is written at once.)
+const offscreen = typeof OffscreenCanvas !== 'undefined' && !!OffscreenCanvas.prototype.convertToBlob;
+function blobOf(src, jpeg) {
+  const type = jpeg ? 'image/jpeg' : 'image/png';
+  if (offscreen) { const c = new OffscreenCanvas(src.width, src.height); c.getContext('2d').drawImage(src, 0, 0); return c.convertToBlob({ type, quality: 0.9 }); }
+  const cv = src.toBlob ? src : copyOf(src); return new Promise((r) => cv.toBlob(r, type, 0.9));
+}
+async function pack(items, layer) {
+  const flat = items.length ? blobOf(layer) : null; // everything is copied now, before the first wait: drawing may go on while this is written
+  const out = items.map((o) => {
+    const { cv, blob, ...rest } = bare(o), rev = o.rev;
+    return (blob ? Promise.resolve(blob) : blobOf(cv, o.opaque).then((made) => { if (o.cv === cv && o.rev === rev) o.blob = made; return made; })).then((b) => ({ ...rest, blob: b }));
+  });
+  return { v: 2, flat: await flat, items: await Promise.all(out) };
+}
+export const flatOf = (rec) => (!rec ? null : rec instanceof Blob ? rec : rec.flat);
+export async function unpack(rec) {
+  if (!rec) return [];
+  if (rec instanceof Blob) { const cv = await createImageBitmap(rec); return [{ kind: 'base', cv, blob: rec, x: W / 2, y: H / 2, s: 1, r: 0, a: 1 }]; }
+  return (await Promise.all(rec.items.map(async (o) => { try { return { ...o, cv: await createImageBitmap(o.blob) }; } catch (err) { return null; } }))).filter(Boolean);
+}
+const HANDLE = 46; // how near the corner handle a finger has to land
+
 export class Engine {
   // `layers` is the stack from the bottom up: [{ id, kind }]. With a `top` canvas the page is drawn in two parts,
   // so the journal's own writing (HTML) can sit between them: layers below `split` go under it, the rest over it.
@@ -250,7 +313,7 @@ export class Engine {
     this.view = view; view.width = W; view.height = H; this.vx = view.getContext('2d');
     this.top = top; if (top) { top.width = W; top.height = H; this.tx = top.getContext('2d'); }
     const defs = layers && layers.length ? layers : [0, 1, 2, 3, 4].map((k) => ({ id: 'L' + k, kind: k }));
-    this.layers = defs.map(() => mk()); this.ids = defs.map((d) => d.id); this.kinds = defs.map((d) => d.kind); this.vis = defs.map(() => true);
+    this.layers = defs.map(() => mk()); this.items = defs.map(() => []); this.ids = defs.map((d) => d.id); this.kinds = defs.map((d) => d.kind); this.vis = defs.map(() => true);
     this.split = top ? Math.min(split, defs.length) : 0;
     this.buf = mk(); this.bx = this.buf.getContext('2d');
     this.paper = pagePaper(paper);
@@ -258,7 +321,8 @@ export class Engine {
     this.sizes = {}; this.undoStack = []; this.redoStack = []; this.dirty = new Set();
     this.stencil = null; this.tape = false; this.sym = false; this.smooth = true; this.ruler = false; this.snap = true; this.dotted = false; // ruler: every line is straight. snap: its ends catch the dots of a dotted page
     this.paperId = 'kraft'; this.stampId = 'sprig'; this.stampAngle = 0; this.punchShape = 'circle'; this.sticker = null; this.piece = null; this.stroke = null; this.lasso = null; this.strip = null;
-    this.onchange = () => {}; this.onpiece = () => {}; this.onword = () => {}; // onword: a written word has just been glued
+    this.onchange = () => {}; this.onpiece = () => {}; this.onadjust = () => {}; // onpiece: a thing was picked up or put down. onadjust: it was resized or turned on the page itself
+    this._r = null; this._all = true; this._over = null;
     this._raf = 0;
     const input = this.input = top || view;
     input.addEventListener('pointerdown', (e) => this._down(e));
@@ -281,19 +345,19 @@ export class Engine {
   // ---- the stack ----
   get stackDefs() { return this.ids.map((id, i) => ({ id, kind: this.kinds[i] })); }
   swapLayers(i, j) {
-    for (const a of [this.layers, this.ids, this.kinds, this.vis]) [a[i], a[j]] = [a[j], a[i]];
+    for (const a of [this.layers, this.items, this.ids, this.kinds, this.vis]) [a[i], a[j]] = [a[j], a[i]];
     if (this.active === i) this.active = j; else if (this.active === j) this.active = i;
     this.render();
   }
   addLayer(kind) {
     let n = 5; while (this.ids.includes('L' + n)) n++;
-    this.layers.push(mk()); this.ids.push('L' + n); this.kinds.push(kind); this.vis.push(true);
+    this.layers.push(mk()); this.items.push([]); this.ids.push('L' + n); this.kinds.push(kind); this.vis.push(true);
     this.render(); return this.layers.length - 1;
   }
   removeLayer(i) {
-    const L = this.layers[i], id = this.ids[i];
-    for (const a of [this.layers, this.ids, this.kinds, this.vis]) a.splice(i, 1);
-    this.undoStack = this.undoStack.filter((s) => s.L !== L); this.redoStack = this.redoStack.filter((s) => s.L !== L); this.dirty.delete(id);
+    const id = this.ids[i];
+    for (const a of [this.layers, this.items, this.ids, this.kinds, this.vis]) a.splice(i, 1);
+    for (const k of ['undoStack', 'redoStack']) { for (const st of this[k]) st.delete(id); this[k] = this[k].filter((st) => st.size); } this.dirty.delete(id);
     if (i < this.split) this.split--;
     if (this.active > i || this.active >= this.layers.length) this.active = Math.max(0, this.active - 1);
     this.render(); return id;
@@ -309,14 +373,20 @@ export class Engine {
     else if (e.pointerType === 'touch' && this._penAt && performance.now() - this._penAt < 1500) return;
     if (this._pid != null) return; this._pid = e.pointerId; this.input.setPointerCapture(e.pointerId); e.preventDefault();
     const p = this._pt(e), t = this.tool;
-    if (this.piece) { this._drag = { dx: p.x - this.piece.x, dy: p.y - this.piece.y }; return; }
+    if (this.piece) {
+      const o = this.piece, c = this._corner(o);
+      if (dist(p, c) < HANDLE) { this._drag = { turn: true, d: Math.max(20, dist(o, p)), a: Math.atan2(p.y - o.y, p.x - o.x), s: o.s, r: o.r }; return; }
+      if (t.kind !== 'pick' || this._inside(o, p, 24)) { this._drag = { dx: p.x - o.x, dy: p.y - o.y, from: p }; return; }
+      this.glue();
+    }
+    if (t.kind === 'pick') { this._pick(p); if (this.piece) this._drag = { dx: p.x - this.piece.x, dy: p.y - this.piece.y, from: null, picked: true }; return; }
     if (t.kind === 'brush') {
       this.bx.clearRect(0, 0, W, H);
       const a = this.ruler ? this._dot(p) : p;
       this.stroke = { last: a, sm: a, st: [t.init(), t.init()], moved: false, ox: Math.floor(rnd(512)), oy: Math.floor(rnd(512)), box: { x0: a.x, y0: a.y, x1: a.x, y1: a.y }, pr: this._press(e, null) };
       if (this.ruler) { this.stroke.a = a; this.stroke.b = a; } // with the ruler the line waits, and is drawn in one go when the finger lifts
     } else if (t.kind === 'erase') {
-      this._snapshot(this.active); this.stroke = { last: p, erase: true }; this._erase(p, p);
+      this._er = new Set(); this._before(this.active); this.stroke = { last: p, erase: true }; this._erase(p, p); return;
     } else if (t.kind === 'stamp') {
       this._stamp(p);
     } else if (t.kind === 'lasso') {
@@ -326,34 +396,34 @@ export class Engine {
     } else if (t.kind === 'punch') {
       this._punch(p);
     } else if (t.kind === 'sticker' && this.sticker) {
-      this._float(this.sticker(), p.x, p.y, { shadow: true });
+      this._float(this.sticker(), p.x, p.y, { kind: 'sticker', shadow: true });
     }
     this.render();
   }
   _move(e) {
     if (e.pointerId !== this._pid) return; e.preventDefault();
-    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; let fresh = null; // the part of the page this movement touched
     if (e.pointerType === 'pen') this._penAt = performance.now();
     for (const ev of evs.length ? evs : [e]) {
       const p = this._pt(ev);
       if (this.stroke && this.stroke.pr != null) this.stroke.pr = this._press(ev, this.stroke.pr);
-      if (this._drag && this.piece) { this.piece.x = p.x - this._drag.dx; this.piece.y = p.y - this._drag.dy; continue; }
+      if (this._drag && this.piece) { this._dragTo(p); continue; }
       if (this.stroke && this.stroke.erase) { this._erase(this.stroke.last, p); this.stroke.last = p; continue; }
       if (this.stroke && this.stroke.a) { this.stroke.b = this._rule(this.stroke.a, p); continue; }
       if (this.stroke) {
         const k = this.smooth ? (this.tool.smooth || 1) : 1, s = this.stroke;
         const sm = { x: lerp(s.sm.x, p.x, k), y: lerp(s.sm.y, p.y, k) };
-        this._seg(s.sm, sm); s.sm = sm; s.moved = true;
+        this._seg(s.sm, sm); fresh = join(fresh, this._reach(s.sm, sm)); s.sm = sm; s.moved = true;
       } else if (this.lasso) { if (dist(this.lasso[this.lasso.length - 1], p) > 5) this.lasso.push(p); }
       else if (this.strip) this.strip.b = p;
     }
-    if (this.stroke && !this.stroke.erase && !this.stroke.a) this._mask();
-    this.render();
+    if (this._drag || (this.stroke && this.stroke.erase)) return;
+    if (fresh) { this._mask(fresh); this.render(fresh); } else this.render();
   }
   _up(e) {
     if (e.pointerId !== this._pid) return; this._pid = null;
-    if (this._drag) { this._drag = null; this.render(); return; }
-    if (this.stroke && this.stroke.erase) { this.stroke = null; this._changed(this.active); }
+    if (this._drag) { const d = this._drag; this._drag = null; if (d.from && this.tool.kind === 'pick' && dist(d.from, this._pt(e)) < 5) this._pick(d.from, true); this.render(); return; }
+    if (this.stroke && this.stroke.erase) { this.stroke = null; if (this._er.size) this._changed(this.active); else this.undoStack.pop(); this._er = null; }
     else if (this.stroke) {
       const s = this.stroke;
       if (s.a && dist(s.a, s.b) > 3) { // the ruled line, laid down in short steps so the tool behaves as it does by hand
@@ -363,11 +433,7 @@ export class Engine {
       else this._seg(s.sm, s.last = this._pt(e));
       delete s.a;
       this._mask();
-      this._snapshot(this.active);
-      const lx = this.layers[this.active].getContext('2d');
-      if (this.tool.finish === 'wash') { const m = this.size() * 1.6, bb = s.box; washInto(lx, this.buf, this.tool.fixed || this.color, this.sym ? { x0: 0, y0: bb.y0 - m, x1: W, y1: bb.y1 + m } : { x0: bb.x0 - m, y0: bb.y0 - m, x1: bb.x1 + m, y1: bb.y1 + m }); }
-      else { lx.globalAlpha = this.tool.alpha ?? 1; lx.drawImage(this.buf, 0, 0); lx.globalAlpha = 1; }
-      this.bx.clearRect(0, 0, W, H); this.stroke = null; this._changed(this.active);
+      this._keepStroke(s.box); this.stroke = null;
     } else if (this.lasso) { const pts = this.lasso; this.lasso = null; if (pts.length > 5) this._paper(pts, this.tool.torn); }
     else if (this.strip) { const s = this.strip; this.strip = null; if (dist(s.a, s.b) > 14) this._tapeStrip(s.a, s.b); }
     this.render();
@@ -396,115 +462,212 @@ export class Engine {
     t.seg(this.bx, a, b, s.st[0], e);
     if (this.sym) t.seg(this.bx, { x: W - a.x, y: a.y }, { x: W - b.x, y: b.y }, s.st[1], e);
   }
-  _mask() {
-    const b = this.bx;
+  // How far a stretch of a stroke can reach round itself: drops fly, sponges and washes spread.
+  _reach(a, b) {
+    const w = this.size() * 1.7, m = Math.ceil(this.toolId === 'splatter' ? w * 3 + 10 : this.toolId === 'sponge' ? w * 1.1 + 8 : this.toolId === 'water' ? w + 10 : w * 0.62 + 8);
+    const r = { x0: Math.floor(Math.min(a.x, b.x) - m), y0: Math.floor(Math.min(a.y, b.y) - m), x1: Math.ceil(Math.max(a.x, b.x) + m), y1: Math.ceil(Math.max(a.y, b.y) + m) };
+    return this.sym ? join(r, { x0: W - r.x1, y0: r.y0, x1: W - r.x0, y1: r.y1 }) : r;
+  }
+  _keepStroke(bb) {
+    const r = this._reach({ x: bb.x0, y: bb.y0 }, { x: bb.x1, y: bb.y1 }), x0 = clamp(r.x0, 0, W - 2), y0 = clamp(r.y0, 0, H - 2);
+    const w = Math.max(2, Math.ceil((clamp(r.x1, x0 + 2, W) - x0) / 2) * 2), hh = Math.max(2, Math.ceil((clamp(r.y1, y0 + 2, H) - y0) / 2) * 2), cv = mk(w, hh), c = cv.getContext('2d'), wash = this.tool.finish === 'wash'; // even sizes, so its dots fall exactly on the page's
+    c.translate(-x0, -y0);
+    if (wash) washInto(c, this.buf, this.tool.fixed || this.color, { x0, y0, x1: x0 + w, y1: y0 + hh }); else c.drawImage(this.buf, 0, 0);
+    this.bx.clearRect(0, 0, W, H);
+    this._put({ kind: 'stroke', cv, x: x0 + w / 2, y: y0 + hh / 2, s: 1, r: 0, a: wash ? 1 : this.tool.alpha ?? 1 });
+  }
+  _mask(r) {
+    const b = this.bx; b.save();
+    if (r) { b.beginPath(); b.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); b.clip(); }
     if (this.tool.tex && this.stroke) knock(b, this.tool.tex, this.stroke.ox, this.stroke.oy);
-    b.save(); b.globalCompositeOperation = 'destination-in';
-    if (this.stencilOn) b.drawImage(this.stencil.mask, 0, 0);
-    if (this.tape) { b.fillStyle = '#000'; b.fillRect(TAPE, TAPE, W - TAPE * 2, H - TAPE * 2); }
+    if (this.stencilOn) { b.save(); b.globalCompositeOperation = 'destination-in'; b.drawImage(this.stencil.mask, 0, 0); b.restore(); }
+    if (this.tape) { b.save(); b.globalCompositeOperation = 'destination-in'; b.fillStyle = '#000'; b.fillRect(TAPE, TAPE, W - TAPE * 2, H - TAPE * 2); b.restore(); }
     b.restore();
   }
-  _erase(a, b) { eraseSeg(this.layers[this.active].getContext('2d'), a, b, this.size()); }
+  // The wipe takes a bit off every thing on this layer that it passes over. Each gets a picture of its own first, so undo still has the whole one.
+  _erase(a, b) {
+    const w = this.size(), r = { x0: Math.min(a.x, b.x) - w, y0: Math.min(a.y, b.y) - w, x1: Math.max(a.x, b.x) + w, y1: Math.max(a.y, b.y) + w }; let any = false;
+    for (const o of this.items[this.active]) {
+      if (!meets(boxOf(o, 0), r)) continue; any = true;
+      if (!this._er.has(o)) { o.cv = copyOf(face(o)); o.crop = null; o._v = null; o.opaque = false; this._er.add(o); }
+      o.blob = null; o.rev = (o.rev || 0) + 1;
+      const c = o.cv.getContext('2d'), k = (o.q || 1) / o.s; c.save(); c.translate(o.cv.width / 2, o.cv.height / 2); c.scale(k, k); c.rotate(-o.r); c.translate(-o.x, -o.y); eraseSeg(c, a, b, w); c.restore();
+    }
+    if (any) this._lay(this.active, r);
+  }
 
-  // ---- stamps, paper, tape ----
+  // ---- putting things on the layer ----
+  _put(o, i = this.active) {
+    this._before(i); this.items[i].push(o); drawThing(this.layers[i].getContext('2d'), o); this._settle(); this._changed(i); this.render(boxOf(o));
+  }
+  // Very many strokes would weigh on the device, so the oldest ones that lie together set into one picture.
+  _settle() {
+    let n = 0, dots = 0; for (const l of this.items) for (const o of l) if (o.kind === 'stroke') { n++; dots += o.cv.width * o.cv.height; }
+    if (n <= 160 && dots <= 16e6) return;
+    for (const l of this.items) {
+      let a = 0; while (a < l.length) {
+        let b = a; while (b < l.length && b - a < 30 && (l[b].kind === 'stroke' || SET.has(l[b].kind))) b++;
+        if (b - a > 1) {
+          const run = l.slice(a, b); let r = null; for (const o of run) r = join(r, boxOf(o, 0));
+          const x0 = clamp(r.x0, 0, W - 2), y0 = clamp(r.y0, 0, H - 2), w = Math.ceil((clamp(r.x1, x0 + 2, W) - x0) / 2) * 2, hh = Math.ceil((clamp(r.y1, y0 + 2, H) - y0) / 2) * 2, cv = mk(w, hh), c = cv.getContext('2d');
+          c.translate(-x0, -y0); for (const o of run) drawThing(c, o);
+          l.splice(a, b - a, { kind: 'base', cv, x: x0 + w / 2, y: y0 + hh / 2, s: 1, r: 0, a: 1 }); return;
+        }
+        a = Math.max(b, a + 1);
+      }
+    }
+  }
   _stamp(p) {
-    const def = STAMPS.find((s) => s.id === this.stampId) || STAMPS[0], size = this.size('stamp');
-    const cv = stampCanvas(def, Math.round(size), this.color);
-    this._snapshot(this.active);
-    const c = this.layers[this.active].getContext('2d');
-    c.save(); c.translate(p.x, p.y); c.rotate(this.stampAngle + rnd(-0.07, 0.07)); c.globalAlpha = rnd(0.82, 1); c.drawImage(cv, -cv.width / 2, -cv.height / 2); c.restore();
-    this._changed(this.active);
+    const def = STAMPS.find((s) => s.id === this.stampId) || STAMPS[0], cv = stampCanvas(def, Math.round(this.size('stamp')), this.color);
+    this._put({ kind: 'stamp', cv, x: p.x, y: p.y, s: 1, r: this.stampAngle + rnd(-0.07, 0.07), a: rnd(0.82, 1) });
   }
-  _paper(pts, torn) {
-    this._snapshot(this.active);
-    drawPaper(this.layers[this.active].getContext('2d'), pts, torn, this.paperId);
-    this._changed(this.active);
+  // Draw something in page units, and keep only the part of the page it fills.
+  _cutOut(kind, r, draw) {
+    const x0 = Math.floor(r.x0), y0 = Math.floor(r.y0), w = Math.ceil((r.x1 - x0) / 2) * 2, hh = Math.ceil((r.y1 - y0) / 2) * 2, cv = mk(w, hh), c = cv.getContext('2d');
+    c.translate(-x0, -y0); draw(c); this._put({ kind, cv, x: x0 + w / 2, y: y0 + hh / 2, s: 1, r: 0, a: 1 });
   }
-  _tapeStrip(a, b) {
-    this._snapshot(this.active);
-    drawTape(this.layers[this.active].getContext('2d'), a, b, this.size('washi'), this.paperId);
-    this._changed(this.active);
-  }
+  _paper(pts, torn) { let r = null; for (const p of pts) r = join(r, { x0: p.x - 26, y0: p.y - 26, x1: p.x + 26, y1: p.y + 26 }); this._cutOut('paper', r, (c) => drawPaper(c, pts, torn, this.paperId)); }
+  _tapeStrip(a, b) { const m = this.size('washi') / 2 + 16; this._cutOut('tape', { x0: Math.min(a.x, b.x) - m, y0: Math.min(a.y, b.y) - m, x1: Math.max(a.x, b.x) + m, y1: Math.max(a.y, b.y) + m }, (c) => drawTape(c, a, b, this.size('washi'), this.paperId)); }
   _punch(p) {
     const d = Math.round(this.size('punch')), cv = mk(d + 20, d + 20), x = cv.getContext('2d');
     const path = punchPath(this.punchShape, d, 10);
     x.fillStyle = paperPattern(x, this.paperId); x.fill(path, 'evenodd');
     curl(x, path, { x0: 10, y0: 10, x1: d + 10, y1: d + 10 });
-    this._float(cv, p.x, p.y, { shadow: true });
+    this._float(cv, p.x, p.y, { kind: 'punch', shadow: true });
   }
+
+  // ---- the thing in hand: new, or picked up from the page ----
   _float(cv, x, y, opts = {}) {
-    this.piece = { cv, x, y, s: 1, r: 0, layer: this.active, ...opts };
+    const i = this.active; this.piece = { cv, x, y, s: 1, r: 0, a: 1, ...opts, layer: i, at: this.items[i].length, fresh: true, before: new Map() };
     this.onpiece(this.piece); this.render();
   }
   placeText(text, styleId) {
     const style = TEXT_STYLES.find((s) => s.id === styleId) || TEXT_STYLES[0];
-    this._float(textCanvas(text, style, this.color), W / 2, H / 2, { shadow: false, word: text });
+    this._float(textCanvas(text, style, this.color), W / 2, H / 2, { kind: 'word', word: text, style: style.id, color: this.color });
   }
-  placeSticker(cv) { this._float(cv, W / 2, H / 2, { shadow: true }); }
+  rewrite(text) { const p = this.piece; if (!p || p.kind !== 'word' || !text) return; p.cv = textCanvas(text, TEXT_STYLES.find((s) => s.id === p.style) || TEXT_STYLES[0], p.color); p.word = text; p.blob = null; this.render(); }
+  placeSticker(cv) { this._float(cv, W / 2, H / 2, { kind: 'sticker', shadow: true }); }
   // A picture from the gallery or the camera: a print to glue on, or, with `cover`, big enough to fill the page as a background.
   placeImage(img, cover = false) {
     const k = cover ? Math.max(W / img.width, H / img.height) : Math.min(1, 640 / Math.max(img.width, img.height)); // its size on the page
-    const fine = Math.min(1, 1800 / Math.max(img.width, img.height)), cv = mk(Math.round(img.width * fine), Math.round(img.height * fine)), x = cv.getContext('2d');
+    const fine = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = mk(Math.round(img.width * fine), Math.round(img.height * fine)), x = cv.getContext('2d');
     x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, cv.width, cv.height);
-    // a: how solid the picture is, from 0 to 1. q: picture dots per page unit, so a print that is enlarged or trimmed stays sharp. src: the whole picture, for trimming.
-    this._float(cv, W / 2, H / 2, { shadow: !cover, photo: true, a: 1, q: fine / k, src: cv, crop: null });
+    px.setTransform(1, 0, 0, 1, 0, 0); px.clearRect(0, 0, 24, 24); px.drawImage(cv, 0, 0, 24, 24); const d = px.getImageData(0, 0, 24, 24).data; let opaque = true; for (let i = 3; i < d.length; i += 4) if (d[i] < 255) opaque = false;
+    // a: how solid the picture is, from 0 to 1. q: picture dots per page unit, so a print that is enlarged or trimmed stays sharp.
+    this._float(cv, W / 2, H / 2, { kind: 'photo', shadow: !cover, photo: true, q: fine / k, crop: null, opaque });
   }
-  // Trim the waiting picture to a part of itself ({x, y, w, h} in the picture's own dots; round: an oval). What is left stays where it was on the page.
-  cropPiece(rect, round = false) {
-    const p = this.piece; if (!p || !p.src) return;
-    const was = p.crop || { x: 0, y: 0, w: p.src.width, h: p.src.height };
-    const r = rect || { x: 0, y: 0, w: p.src.width, h: p.src.height }, cv = mk(Math.round(r.w), Math.round(r.h)), x = cv.getContext('2d');
-    if (round) { x.beginPath(); x.ellipse(cv.width / 2, cv.height / 2, cv.width / 2, cv.height / 2, 0, 0, 7); x.clip(); }
-    x.drawImage(p.src, -Math.round(r.x), -Math.round(r.y));
-    const k = p.s / p.q, dx = (r.x + r.w / 2 - was.x - was.w / 2) * k, dy = (r.y + r.h / 2 - was.y - was.h / 2) * k;
+  // Trim the picture in hand to a part of itself ({x, y, w, h} in the picture's own dots), cut to a shape if one is named. The whole picture is kept, and what is left stays where it was on the page.
+  cropPiece(rect, shape = null) {
+    const p = this.piece; if (!p || !p.photo) return;
+    const whole = { x: 0, y: 0, w: p.cv.width, h: p.cv.height }, was = p.crop || whole, r = rect || whole;
+    const k = p.s / (p.q || 1), dx = (r.x + r.w / 2 - was.x - was.w / 2) * k, dy = (r.y + r.h / 2 - was.y - was.h / 2) * k;
     p.x += dx * Math.cos(p.r) - dy * Math.sin(p.r); p.y += dx * Math.sin(p.r) + dy * Math.cos(p.r);
-    p.cv = cv; p.crop = rect ? { ...r, round } : null; this.render();
+    p.crop = rect || shape ? { ...r, shape } : null; this.render();
   }
+  _local(o, p) { const dx = p.x - o.x, dy = p.y - o.y, c = Math.cos(-o.r), s = Math.sin(-o.r), k = o.s / (o.q || 1); return { x: (dx * c - dy * s) / k, y: (dx * s + dy * c) / k }; }
+  _inside(o, p, m = 0) { const l = this._local(o, p), f = face(o), k = m * (o.q || 1) / o.s; return Math.abs(l.x) < f.width / 2 + k && Math.abs(l.y) < f.height / 2 + k; }
+  _corner(o) { const f = face(o), k = o.s / (o.q || 1), x = f.width * k / 2, y = f.height * k / 2, c = Math.cos(o.r), s = Math.sin(o.r); return { x: clamp(o.x + x * c - y * s, 24, W - 24), y: clamp(o.y + x * s + y * c, 24, H - 24) }; }
+  _dragTo(p) {
+    const o = this.piece, d = this._drag, was = boxOf(o, 60), r0 = this.input.getBoundingClientRect(), key = [r0.left, r0.top, r0.width].map(Math.round).join();
+    // Picking something up changes the tray, and the page may be resized under the finger: hold on from the new spot, so the thing does not jump.
+    if (d.key !== key) { const first = !d.key; d.key = key; if (!first || d.picked) { Object.assign(d, d.turn ? { d: Math.max(20, dist(o, p)), a: Math.atan2(p.y - o.y, p.x - o.x), s: o.s, r: o.r } : { dx: p.x - o.x, dy: p.y - o.y }); return; } }
+    if (d.turn) {
+      o.s = clamp(d.s * dist(o, p) / d.d, 0.1, 6); let r = d.r + Math.atan2(p.y - o.y, p.x - o.x) - d.a;
+      const q = Math.round(r / (Math.PI / 2)) * (Math.PI / 2); if (Math.abs(r - q) < 0.05) r = q; // straight is easy to find
+      o.r = Math.atan2(Math.sin(r), Math.cos(r)); this.onadjust(o);
+    } else { o.x = p.x - d.dx; o.y = p.y - d.dy; }
+    this.render(join(was, boxOf(o, 60)));
+  }
+  // Pick up the thing under the finger, from the top down. A second tap on the same spot goes to the one beneath it.
+  _pick(p, next = false) {
+    const m = 16, b = { x0: p.x - m, y0: p.y - m, x1: p.x + m, y1: p.y + m }, held = this.piece ? { layer: this.piece.layer, at: this.piece.at } : null;
+    if (held) this.glue();
+    const hits = []; for (let i = this.layers.length - 1; i >= 0; i--) if (this.vis[i]) for (let n = this.items[i].length - 1; n >= 0; n--) if (!SET.has(this.items[i][n].kind) && touches(this.items[i][n], b)) hits.push([i, n]);
+    if (!hits.length) { this.onpiece(null); return false; }
+    let k = 0; if (next && held) { k = hits.findIndex(([i, n]) => i === held.layer && n === held.at) + 1; if (k >= hits.length) k = 0; }
+    this.take(...hits[k]); return true;
+  }
+  take(i, n) {
+    const before = new Map([[this.ids[i], this._list(i)]]), o = this.items[i].splice(n, 1)[0];
+    this.piece = { ...o, layer: i, at: n, before }; this.start = JSON.stringify([o.x, o.y, o.s, o.r, o.a, o.crop, i, n, o.word]); this._lay(i); this.onpiece(this.piece);
+  }
+  // Above or below the nearest thing it overlaps, on this layer or on another one. False: nothing further that way.
+  reorder(up) {
+    const p = this.piece, b = boxOf(p, 0); let li = p.layer, k = up ? p.at : p.at - 1;
+    while (li >= 0 && li < this.layers.length) {
+      const l = this.items[li];
+      if (this.vis[li]) for (; up ? k < l.length : k >= 0; k += up ? 1 : -1) if (touches(l[k], b)) {
+        const was = p.layer; if (!p.before.has(this.ids[li])) p.before.set(this.ids[li], this._list(li));
+        p.layer = li; p.at = up ? k + 1 : k; this._lay(was); if (li !== was) this._lay(li); return l[k]; // the thing it passed
+      }
+      li += up ? 1 : -1; k = up ? 0 : li >= 0 ? this.items[li].length - 1 : 0;
+    }
+    return false;
+  }
+  _down1() { const p = this.piece; this.piece = null; this.onpiece(null); return p; }
   glue() {
     const p = this.piece; if (!p) return;
-    this._snapshot(p.layer);
-    const c = this.layers[p.layer].getContext('2d');
-    c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(p.s / (p.q || 1), p.s / (p.q || 1)); c.imageSmoothingQuality = 'high';
-    if (p.shadow) { c.shadowColor = 'rgba(40,30,20,.3)'; c.shadowBlur = 9; c.shadowOffsetY = 3; }
-    c.globalAlpha = p.a ?? 1; c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2); c.restore();
-    if (p.word) this.onword(p.word);
-    this.piece = null; this.onpiece(null); this._changed(p.layer); this.render();
+    const id = this.ids[p.layer], same = !p.fresh && this.start === JSON.stringify([p.x, p.y, p.s, p.r, p.a, p.crop, p.layer, p.at, p.word]);
+    if (!p.before.has(id)) p.before.set(id, this._list(p.layer));
+    if (!same) this._step(p.before);
+    this.items[p.layer].splice(p.at, 0, bare(p)); this._down1();
+    for (const k of p.before.keys()) { const i = this.ids.indexOf(k); this._lay(i); if (!same) this._changed(i); }
+    if (same) this.onchange();
   }
-  cancelPiece() { this.piece = null; this.onpiece(null); this.render(); }
+  // Put it back as it was; a new one is simply not glued.
+  cancelPiece() { const p = this._down1(); if (!p) return; if (!p.fresh) this._restore(p.before); else if (p.layer < this.layers.length) this._lay(p.layer); this.render(); }
+  removePiece() { const p = this._down1(); if (!p) return; if (p.fresh) { this._lay(p.layer); return; } this._step(p.before); for (const k of p.before.keys()) { const i = this.ids.indexOf(k); this._lay(i); this._changed(i); } }
+  twinPiece() { const p = this.piece; if (!p) return; const o = bare(p); this.glue(); this.piece = { ...o, x: clamp(o.x + 50, 0, W), y: clamp(o.y + 50, 0, H), layer: p.layer, at: p.at + 1, fresh: true, before: new Map() }; this._lay(p.layer); this.onpiece(this.piece); }
+  words() { return this.items.flat().filter((o) => o.word).map((o) => o.word); }
 
-  // ---- history ----
-  _snapshot(i) {
-    const cv = mk(); cv.getContext('2d').drawImage(this.layers[i], 0, 0);
-    this.undoStack.push({ L: this.layers[i], cv }); if (this.undoStack.length > 14) this.undoStack.shift();
-    this.redoStack.length = 0;
-  }
+  // ---- history: each step holds the lists of the layers it touched, as they were ----
+  _list(i) { return this.items[i].map((o) => ({ ...o })); }
+  _step(map) { this.undoStack.push(map); if (this.undoStack.length > 40) this.undoStack.shift(); this.redoStack.length = 0; }
+  _before(i) { this._step(new Map([[this.ids[i], this._list(i)]])); }
+  _restore(map) { for (const [id, list] of map) { const i = this.ids.indexOf(id); if (i < 0) continue; this.items[i] = list; this._lay(i); } }
   _swap(from, to) {
-    const s = from.pop(); if (!s) return false;
-    const i = this.layers.indexOf(s.L); if (i < 0) return false;
-    const now = mk(); now.getContext('2d').drawImage(s.L, 0, 0); to.push({ L: s.L, cv: now });
-    const c = s.L.getContext('2d'); c.clearRect(0, 0, W, H); c.drawImage(s.cv, 0, 0);
-    this._changed(i); this.render(); return true;
+    const st = from.pop(); if (!st) return false;
+    const now = new Map(); for (const id of st.keys()) { const i = this.ids.indexOf(id); if (i >= 0) now.set(id, this._list(i)); }
+    to.push(now); this._restore(st); for (const id of now.keys()) this._changed(this.ids.indexOf(id)); return true;
   }
-  undo() { return this._swap(this.undoStack, this.redoStack); }
-  redo() { return this._swap(this.redoStack, this.undoStack); }
-  clearLayer(i = this.active) { this._snapshot(i); this.layers[i].getContext('2d').clearRect(0, 0, W, H); this._changed(i); this.render(); }
+  undo() { if (this.piece) { this.cancelPiece(); return true; } return this._swap(this.undoStack, this.redoStack); }
+  redo() { if (this.piece) this.glue(); return this._swap(this.redoStack, this.undoStack); }
+  clearLayer(i = this.active) { this._before(i); this.items[i] = []; this._lay(i); this._changed(i); }
   _changed(i) { this.dirty.add(this.ids[i]); this.onchange(); }
 
   // ---- drawing the screen ----
-  render() { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this._draw(); }); }
+  // render(box) redraws only that part of the page; render() all of it.
+  render(r) {
+    if (r && !this._all) this._r = join(this._r, r); else this._all = true;
+    if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; const box = this._all ? null : this._r; this._all = false; this._r = null; this._draw(box); });
+  }
+  // Lay the things of one layer on its picture again. The thing in hand is left out, and what lies above it goes on a sheet of its own.
+  _lay(i, r) {
+    const held = this.piece && this.piece.layer === i ? this.piece.at : Infinity, l = this.items[i];
+    const fill = (cv, part) => {
+      const c = cv.getContext('2d'); c.save(); if (r) { c.beginPath(); c.rect(Math.floor(r.x0), Math.floor(r.y0), Math.ceil(r.x1 - r.x0) + 1, Math.ceil(r.y1 - r.y0) + 1); c.clip(); }
+      c.clearRect(0, 0, W, H); for (const o of part) if (!r || meets(boxOf(o), r)) drawThing(c, o); c.restore();
+    };
+    fill(this.layers[i], held === Infinity ? l : l.slice(0, held));
+    if (held < l.length) { if (!this._over) this._over = mk(); fill(this._over, l.slice(held)); }
+    this.render(r);
+  }
   _stack(c, withLive, a, b) {
     for (let i = a; i < b; i++) {
       if (!this.vis[i]) continue;
-      c.drawImage(this.layers[i], 0, 0);
+      if (this.items[i].length) c.drawImage(this.layers[i], 0, 0);
+      if (this.piece && this.piece.layer === i) { drawThing(c, this.piece); if (this.piece.at < this.items[i].length) c.drawImage(this._over, 0, 0); }
       if (withLive && i === this.active && this.stroke && !this.stroke.erase) { c.globalAlpha = this.tool.alpha ?? 1; c.drawImage(this.buf, 0, 0); c.globalAlpha = 1; }
     }
   }
   _compose(c, withLive) { c.drawImage(this.paper, 0, 0); this._stack(c, withLive, 0, this.layers.length); }
-  _draw() {
-    let c = this.vx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);
+  _draw(r) {
+    if (r) r = { x0: Math.floor(r.x0) - 1, y0: Math.floor(r.y0) - 1, x1: Math.ceil(r.x1) + 1, y1: Math.ceil(r.y1) + 1 };
+    const open = (c) => { c.setTransform(1, 0, 0, 1, 0, 0); c.save(); if (r) { c.beginPath(); c.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); c.clip(); } c.clearRect(0, 0, W, H); };
+    let c = this.vx; open(c);
     if (this.top) {
       c.drawImage(this.paper, 0, 0); this._stack(c, true, 0, this.split); grainOver(c);
-      c = this.tx; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); this._stack(c, true, this.split, this.layers.length);
+      c.restore(); c = this.tx; open(c); this._stack(c, true, this.split, this.layers.length);
     } else { this._compose(c, true); grainOver(c); }
     if (this.stencilOn) c.drawImage(this.stencil.sheet, 0, 0);
     if (this.tape) {
@@ -524,30 +687,28 @@ export class Engine {
       c.restore();
     }
     if (this.piece) {
-      const p = this.piece, k = p.s / (p.q || 1); c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.scale(k, k);
-      c.globalAlpha = p.a ?? 1; c.drawImage(p.cv, -p.cv.width / 2, -p.cv.height / 2); c.globalAlpha = 1;
-      c.setLineDash([12 / k, 9 / k]); c.strokeStyle = '#D83A6E'; c.lineWidth = 3 / k; c.strokeRect(-p.cv.width / 2 - 6 / k, -p.cv.height / 2 - 6 / k, p.cv.width + 12 / k, p.cv.height + 12 / k);
-      c.restore(); c.setLineDash([]);
+      const p = this.piece, f = face(p), k = p.s / (p.q || 1), w = f.width * k, hh = f.height * k, q = this._corner(p);
+      c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.setLineDash([12, 9]); c.strokeStyle = '#D83A6E'; c.lineWidth = 3; c.strokeRect(-w / 2 - 6, -hh / 2 - 6, w + 12, hh + 12); c.restore(); c.setLineDash([]);
+      c.beginPath(); c.arc(q.x, q.y, 21, 0, 7); c.fillStyle = '#D83A6E'; c.fill(); c.strokeStyle = '#FFFDF9'; c.lineWidth = 4; c.stroke(); // the handle: pull to resize and turn
+      c.lineCap = 'round'; c.beginPath(); c.moveTo(q.x - 8, q.y - 8); c.lineTo(q.x + 8, q.y + 8); c.moveTo(q.x + 8, q.y + 1); c.lineTo(q.x + 8, q.y + 8); c.lineTo(q.x + 1, q.y + 8); c.moveTo(q.x - 8, q.y - 1); c.lineTo(q.x - 8, q.y - 8); c.lineTo(q.x - 1, q.y - 8); c.stroke();
     }
+    c.restore();
   }
   flat(scale = 1) { const cv = mk(Math.round(W * scale), Math.round(H * scale)), c = cv.getContext('2d'); c.scale(scale, scale); this._compose(c, false); grainOver(c, scale); return cv; }
   artOnly(scale = 1) { // layers without the paper, for showing under a planner page
     const cv = mk(Math.round(W * scale), Math.round(H * scale)), c = cv.getContext('2d'); c.scale(scale, scale);
     this._stack(c, false, 0, this.layers.length); return cv;
   }
-  get empty() { return this.dirty.size === 0 && !this._loaded; }
 
   // ---- saving ----
   async load(getBlob) {
-    for (let i = 0; i < this.layers.length; i++) {
-      const blob = await getBlob(this.ids[i]); if (!blob) continue;
-      const bmp = await createImageBitmap(blob); this.layers[i].getContext('2d').drawImage(bmp, 0, 0); this._loaded = true;
-    }
-    this.render();
+    const all = await Promise.all(this.ids.map((id) => getBlob(id).then(unpack)));
+    all.forEach((list, i) => { if (list.length) { this.items[i] = list; this._lay(i); } }); this.render();
   }
   async save(putBlob) {
-    const list = [...this.dirty]; this.dirty.clear();
-    for (const id of list) { const i = this.ids.indexOf(id); if (i < 0) continue; const blob = await new Promise((res) => this.layers[i].toBlob(res, 'image/png')); await putBlob(id, blob); }
+    // a layer whose thing is in hand waits until it is put down
+    const list = [...this.dirty].filter((id) => !(this.piece && (this.piece.before.has(id) || this.ids[this.piece.layer] === id)));
+    for (const id of list) { this.dirty.delete(id); const i = this.ids.indexOf(id); if (i < 0) continue; await putBlob(id, await pack(this.items[i], this.layers[i])); }
     return list.length;
   }
 }
