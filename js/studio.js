@@ -2,7 +2,7 @@
 // tools that belong to the layer in hand.
 import { saveImage } from './native.js';
 import { tr } from './i18n.js';
-import { h, svg, sheet, closeSheet, ask, toast, confirmSheet } from './ui.js';
+import { h, svg, sheet, closeSheet, ask, toast, NOT_SAVED, confirmSheet } from './ui.js';
 import { store, isCover } from './store.js';
 import { guide } from './guide.js';
 import { workshop, stepPicture } from './workshops.js';
@@ -70,12 +70,14 @@ export async function openStudio(root, page, { onExit }) {
   const oldWords = (page.words || []).filter((w) => !eng.words().includes(w)); // words that set into the picture on older pages
   const sliders = {};
   let timer, saving = Promise.resolve(), gone = false, stale = false; // stale: the order of the layers changed, so the page's picture has to be made again // once the page is deleted nothing may save it again
-  const save = () => (saving = saving.then(async () => {
+  const saveNow = async () => {
     if (gone) return;
-    const n = await eng.save((id, rec) => store.putBlob(`${page.id}:${id}`, rec));
+    const n = await eng.save(async (id, rec) => { await store.putBlob(`${page.id}:${id}`, rec); stale = true; });
     if (n) page.words = [...oldWords, ...eng.words()].slice(-80); // kept for the search
     if (n || stale) { stale = false; page.thumb = cover ? eng.artOnly(0.5).toDataURL('image/png') : eng.flat(0.5).toDataURL('image/jpeg', 0.85); page.thumbSig = JSON.stringify(eng.ids); page.touched = Date.now(); page.hasArt = true; await store.putPage(page); }
-  }));
+  };
+  // Never fails: says so on the screen and tries again in a while. Resolves to false when something is still not stored.
+  const save = () => (saving = saving.then(saveNow).then(() => true, (err) => { console.error('not saved', err); stale = true; if (!gone) { toast(NOT_SAVED); clearTimeout(timer); timer = setTimeout(save, 6000); } return false; }));
   // The journal's writing moves out of the way of whatever is glued on the page.
   let roomTimer;
   const makeRoom = () => { if (planner) avoidGlued(ghost, wrap, eng.gluedMask()); };
@@ -89,7 +91,7 @@ export async function openStudio(root, page, { onExit }) {
   const undoBtn = h('button', { class: 'bar-btn bb-undo', onclick: () => eng.undo() }, svg('M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3', 20), tr('ביטול', null, 'undo'));
   const redoBtn = h('button', { class: 'bar-btn bb-redo', onclick: () => eng.redo() }, svg('M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3', 20), 'שחזור');
   const paintBar = () => { undoBtn.disabled = !eng.undoStack.length; redoBtn.disabled = !eng.redoStack.length; };
-  const exit = async () => { clearTimeout(timer); if (eng.piece) eng.glue(); await save(); onExit(); };
+  const exit = async () => { clearTimeout(timer); if (eng.piece) eng.glue(); if (!(await save()) && !(await confirmSheet('הציור לא נשמר', 'אם יוצאים עכשיו, השינויים האחרונים יאבדו. אולי אין מקום פנוי במכשיר, או שזה חלון גלישה פרטי.', 'לצאת בלי לשמור'))) return; clearTimeout(timer); gone = true; onExit(); };
   const removePage = async () => {
     if (!(await confirmSheet(cover ? 'לנקות את הכריכה?' : 'למחוק את העמוד?', cover ? 'כל מה שיצרת על הכריכה יימחק. הצבע והתווית נשארים.' : 'העמוד וכל מה שיצרת בו יימחקו מהמחברת. אי אפשר לשחזר.', cover ? 'לנקות' : 'למחוק'))) return;
     clearTimeout(timer); await saving; gone = true; await store.delPage(page.id); onExit();

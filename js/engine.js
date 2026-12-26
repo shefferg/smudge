@@ -719,7 +719,7 @@ export class Engine {
   async save(putBlob) {
     // a layer whose thing is in hand waits until it is put down
     const list = [...this.dirty].filter((id) => !(this.piece && (this.piece.before.has(id) || this.ids[this.piece.layer] === id)));
-    for (const id of list) { this.dirty.delete(id); const i = this.ids.indexOf(id); if (i < 0) continue; await putBlob(id, await pack(this.items[i], this.layers[i])); }
+    for (const id of list) { this.dirty.delete(id); const i = this.ids.indexOf(id); if (i < 0) continue; try { await putBlob(id, await pack(this.items[i], this.layers[i])); } catch (err) { this.dirty.add(id); throw err; } } // not stored: it is still to be saved
     return list.length;
   }
 }

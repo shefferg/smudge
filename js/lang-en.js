@@ -824,4 +824,10 @@ export const EN = {
   "יש עמודים שהשתנו בשני מכשירים. שתי הגרסאות נשמרו, זו אחרי זו": "Some pages changed on two devices. Both versions were kept, one after the other",
   "{n} וכל העמודים שבו יימחקו מהמכשיר ומכל המכשירים המסונכרנים. אי אפשר לשחזר.": "{n} and all its pages will be deleted from this device and from every synced device. This cannot be undone.",
   "קובץ גיבוי הוא עותק נוסף, שאפשר לחזור אליו.": "A backup file is one more copy you can go back to.",
+  "השינוי לא נשמר. ננסה שוב בעוד רגע": "The change was not saved. We will try again in a moment",
+  "הציור לא נשמר": "The drawing was not saved",
+  "אם יוצאים עכשיו, השינויים האחרונים יאבדו. אולי אין מקום פנוי במכשיר, או שזה חלון גלישה פרטי.": "If you leave now, the latest changes will be lost. The device may be out of space, or this may be a private window.",
+  "לצאת בלי לשמור": "Leave without saving",
+  "כאן ציורים לא נשמרים": "Drawings are not kept here",
+  "נראה שזה חלון גלישה פרטי, או שאין מקום פנוי במכשיר. כדי שהיומן יישמר, צריך לפתוח את Smudge בחלון רגיל.": "This seems to be a private window, or the device is out of space. To keep your journal, open Smudge in a regular window.",
 };

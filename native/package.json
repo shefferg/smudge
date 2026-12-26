@@ -5,7 +5,7 @@
   "scripts": {
     "web": "node scripts/copy-web.mjs",
     "sync": "npm run web && cap sync",
-    "icons": "capacitor-assets generate --iconBackgroundColor '#FBF7F1' --iconBackgroundColorDark '#FBF7F1' --splashBackgroundColor '#FBF7F1' --splashBackgroundColorDark '#FBF7F1'"
+    "icons": "capacitor-assets generate --ios --android --iconBackgroundColor '#FBF7F1' --iconBackgroundColorDark '#FBF7F1' --splashBackgroundColor '#FBF7F1' --splashBackgroundColorDark '#FBF7F1'"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",

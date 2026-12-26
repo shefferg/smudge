@@ -1098,4 +1098,10 @@ export const DE = {
   "יש עמודים שהשתנו בשני מכשירים. שתי הגרסאות נשמרו, זו אחרי זו": "Einige Seiten wurden auf zwei Geräten geändert. Beide Versionen wurden behalten, hintereinander",
   "{n} וכל העמודים שבו יימחקו מהמכשיר ומכל המכשירים המסונכרנים. אי אפשר לשחזר.": "{n} und alle Seiten darin werden von diesem und allen synchronisierten Geräten gelöscht. Das lässt sich nicht rückgängig machen.",
   "קובץ גיבוי הוא עותק נוסף, שאפשר לחזור אליו.": "Eine Sicherungsdatei ist eine weitere Kopie, zu der du zurückkehren kannst.",
+  "השינוי לא נשמר. ננסה שוב בעוד רגע": "Die Änderung wurde nicht gespeichert. Gleich noch ein Versuch",
+  "הציור לא נשמר": "Die Zeichnung wurde nicht gespeichert",
+  "אם יוצאים עכשיו, השינויים האחרונים יאבדו. אולי אין מקום פנוי במכשיר, או שזה חלון גלישה פרטי.": "Wenn du jetzt gehst, gehen die letzten Änderungen verloren. Vielleicht ist das Gerät voll, oder es ist ein privates Fenster.",
+  "לצאת בלי לשמור": "Ohne Speichern verlassen",
+  "כאן ציורים לא נשמרים": "Hier werden Zeichnungen nicht gespeichert",
+  "נראה שזה חלון גלישה פרטי, או שאין מקום פנוי במכשיר. כדי שהיומן יישמר, צריך לפתוח את Smudge בחלון רגיל.": "Das scheint ein privates Fenster zu sein, oder das Gerät ist voll. Damit dein Journal erhalten bleibt, öffne Smudge in einem normalen Fenster.",
 };
