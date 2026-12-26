@@ -19,6 +19,6 @@ for i in 1 2 3 4 5 6; do adb exec-out screencap -p > $O/01-start-$i.png; sleep 1
 (adb shell screenrecord --size 540x1200 --bit-rate 3000000 --time-limit 170 /sdcard/r.mp4) &
 timeout 420 node run.mjs 2>&1 | tee $O/log.txt
 adb shell pkill -INT screenrecord; sleep 4; adb pull /sdcard/r.mp4 $O/run.mp4
-adb pull /sdcard/Documents $O/docs; adb logcat -d | grep -iE "FATAL|AndroidRuntime|Capacitor/Console|chromium.*(Uncaught|error)|ANR in" | tail -60 > $O/logcat.txt
+adb pull /sdcard/Download $O/docs; adb logcat -d | grep -iE "FATAL|AndroidRuntime|Capacitor/Console|chromium.*(Uncaught|error)|ANR in" | tail -60 > $O/logcat.txt
 adb shell dumpsys gfxinfo $P | head -40 > $O/gfx.txt; adb shell dumpsys meminfo $P | head -40 > $O/mem.txt
 exit 0
