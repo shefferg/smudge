@@ -1,0 +1,39 @@
+# Runs the Android test app in an emulator, goes through it like a person would, and keeps the screens. Touches nothing on the site.
+name: Android emulator
+on:
+  push:
+    branches: [android-emulator]
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, profile: pixel_6 }
+          - { api: 35, profile: pixel_7 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: mkdir -p /tmp/t /tmp/out && cp emu/run.mjs emu/run.sh /tmp/t && cd /tmp/t && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i playwright
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash /tmp/t/run.sh "$GITHUB_WORKSPACE/download/Smudge.apk"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "emulator-${{ matrix.api }}", path: /tmp/out }
