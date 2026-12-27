@@ -896,4 +896,5 @@ export const EN = {
   "מבית Page By Page, סדנאות ליומן ויזואלי": "By Page By Page, visual journal workshops",
   "להתחיל": "Start",
   "הרעיון שמאחורי Smudge": "The idea behind Smudge",
+  "עזרה ותמיכה": "Help and support",
 };

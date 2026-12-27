@@ -1170,4 +1170,5 @@ export const ES = {
   "מבית Page By Page, סדנאות ליומן ויזואלי": "De Page By Page, talleres de diario visual",
   "להתחיל": "Empezar",
   "הרעיון שמאחורי Smudge": "La idea detrás de Smudge",
+  "עזרה ותמיכה": "Ayuda y soporte",
 };
