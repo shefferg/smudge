@@ -6,7 +6,7 @@ import { flatten } from './engine.js';
 
 const MAGIC = 'SMUDGE', FORMAT = 1, HEAD = 19;
 const OWN = ['order', 'cover', 'key', 'holidays', 'guide', 'events']; // what belongs to one journal
-const SHARED = /^(layout-|mylayout-|titlestyle$|yearmark$|weekhabits$|palette$|artpaper$|rulersnap$|stickeredge$)/; // choices that go with all of them
+const SHARED = /^(layout-|mylayout-|titlestyle$|yearmark$|monthmark$|weekhabits$|palette$|artpaper$|rulersnap$|stickeredge$)/; // choices that go with all of them
 
 const pull = (v, take) => (v instanceof Blob ? { $b: take(v) } : Array.isArray(v) ? v.map((x) => pull(x, take)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pull(x, take)])) : v);
 async function push(v, give) {

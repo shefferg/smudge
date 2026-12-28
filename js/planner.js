@@ -66,6 +66,15 @@ export function plannerTitle(page) {
   return d.title;
 }
 
+// Everything written in the journal's yearly plans: date -> [{ y, m, d, t, pages }]. Something written in two plans comes once.
+async function yearDates() {
+  const map = new Map();
+  for (const p of await store.pages()) if (p.kind === 'year') for (const mo of p.data.months) for (const it of mo.items) {
+    const k = isoOf(mo.y, mo.m, it.d), list = map.get(k) || map.set(k, []).get(k), was = list.find((o) => o.t === it.t);
+    if (!was) list.push({ y: mo.y, m: mo.m, d: it.d, t: it.t, pages: [p.id] }); else if (!was.pages.includes(p.id)) was.pages.push(p.id);
+  }
+  return map;
+}
 // `edit` (an object holding the selected block) turns the page into its own arranging board.
 export async function renderPlanner(root, page, { readonly = false, onchange = () => {}, onrender = () => {}, edit = null } = {}) {
   if (edit) readonly = true;
@@ -79,6 +88,21 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   const occOf = (...dates) => dates.flatMap((x) => eventsOn(isoOf(x.getFullYear(), x.getMonth(), x.getDate()), evs).filter((e) => e.rep));
   const occRows = (...dates) => occOf(...dates).map((o) => h('div', { class: 'pl-item pl-occ' }, h('span', { class: 'pl-otime' }, o.time || '↻'),
     readonly ? h('span', { class: 'pl-text' }, raw(o.t)) : h('button', { class: 'pl-text', onclick: () => occSheet(o) }, o.t)));
+  // dates written in a yearly plan show by themselves on the week and the day they belong to
+  const ahead = page.kind === 'week' || page.kind === 'day' ? await yearDates() : null;
+  const planRows = (...dates) => !ahead ? [] : dates.flatMap((x) => ahead.get(isoOf(x.getFullYear(), x.getMonth(), x.getDate())) || []).map((o) => h('div', { class: 'pl-item pl-occ pl-ahead' }, h('span', { class: 'pl-otime' }, '◆'),
+    readonly ? h('span', { class: 'pl-text' }, raw(o.t)) : h('button', { class: 'pl-text', onclick: () => aheadSheet(o) }, raw(o.t))));
+  // Such a line is still kept in the yearly plan, so a change here is made there.
+  function aheadSheet(o) {
+    const input = h('input', { class: 'field', enterkeyhint: 'done', 'aria-label': 'מה קורה ביום הזה?' }); input.value = o.t;
+    const keep = async (t) => { closeSheet(); for (const id of o.pages) { const p = await store.page(id); if (!p) continue;
+      for (const mo of p.data.months) if (mo.y === o.y && mo.m === o.m) { const it = mo.items.find((k) => k.d === o.d && k.t === o.t); if (it) { if (t) it.t = t; else mo.items.splice(mo.items.indexOf(it), 1); } }
+      p.touched = Date.now(); await store.putPage(p); } redraw(); };
+    sheet(tr('{d} ב{m}', { d: o.d, m: MONTHS[o.m] }), h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (t) keep(t); else input.focus(); } },
+      h('p', { class: 'muted' }, 'השורה הזאת כתובה בתכנון השנתי. שינוי כאן משנה גם שם.'), input,
+      h('button', { class: 'btn primary', type: 'submit' }, 'שמירה'),
+      h('button', { class: 'btn danger', type: 'button', onclick: () => keep('') }, 'למחוק מהתכנון השנתי')));
+  }
   const glyphOf = (it) => { if (it.k === 'p') return ''; const k = key.find((x) => x.id === it.k) || key[0]; return k.task ? ['•', '✓', '←'][it.s || 0] : k.g; };
   const redraw = () => renderPlanner(root, page, { readonly: edit ? false : readonly, onchange, onrender, edit });
   const changed = () => { onchange(); redraw(); };
@@ -153,7 +177,7 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     sheet(`${MONTHS[mo.m]} ${mo.y}`, h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (!day || !t) { input.placeholder = tr(day ? 'ומה קורה בו?' : 'קודם בוחרים יום למעלה'); return; } closeSheet(); mo.items.push({ d: day, t }); mo.items.sort((a, b) => a.d - b.d); changed(); } },
       h('p', { class: 'muted' }, 'בוחרים יום וכותבים מה קורה בו.'), grid, input, h('button', { class: 'btn primary', type: 'submit' }, 'הוספה')));
   }
-  const monthBox = (mo) => {
+  const monthBox = (mo, v) => {
     const first = new Date(mo.y, mo.m, 1).getDay(), n = new Date(mo.y, mo.m + 1, 0).getDate(), now = new Date(), mark = d.mark && (d.mark.c || d.mark.w) ? { c: d.mark.c || '', w: d.mark.w || '' } : null;
     // the small calendar marks holidays (and only them); dates and events are written out beside it
     const mini = h(readonly ? 'div' : 'button', { class: 'pl-mini', 'aria-label': readonly ? null : tr('הוספת תאריך ב{m}', { m: MONTHS[mo.m] }), onclick: readonly ? null : () => addDate(mo) },
@@ -166,9 +190,12 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       rows.push({ d: e.from >= mIso[0] ? dayOf(e.from) : 1, label: !inside ? `${dm(e.from)}–${dm(e.to)}` : e.from === e.to ? String(dayOf(e.from)) : `${dayOf(e.from)}–${dayOf(e.to)}`, t: e.t, open: () => eventsSheet(pageRange(page), redraw) }); }
     for (const it of mo.items) rows.push({ d: it.d, label: String(it.d), t: it.t, open: async () => { const v = await ask(tr('{d} ב{m}', { d: it.d, m: MONTHS[mo.m] }), { value: it.t, ok: 'שמירה' }); if (v === null) return; if (!v) mo.items.splice(mo.items.indexOf(it), 1); else it.t = v; changed(); } });
     rows.sort((a, z) => a.d - z.d);
+    // a month in a row of its own: tidy columns, filled from top to bottom, and a date is written once for all that happens on it
+    const cols = rows.length > 10 ? 3 : 2, deep = Math.max(4, Math.ceil(rows.length / cols));
+    if (v === 'rows') rows.forEach((r, i) => { r.same = i % deep > 0 && rows[i - 1].label === r.label; });
     return h('div', { class: 'pl-ybox' },
       h('div', { class: 'pl-boxhead' }, h('span', { class: 'pl-yname' }, MONTHS[mo.m]), h('span', { class: 'pl-day' }, String(mo.y)), readonly ? null : h('button', { class: 'pl-add', 'aria-label': tr('הוספת תאריך ב{m}', { m: MONTHS[mo.m] }), onclick: () => addDate(mo) }, '+')),
-      h('div', { class: 'pl-ybody' }, mini, h('div', { class: 'pl-yitems' }, ...rows.map((r) => h('div', { class: 'pl-item pl-date' + (r.hol ? ' hol' : '') }, h('span', { class: 'pl-dnum', style: mark ? { color: mark.c, fontSize: mark.w === '800' ? '1.6em' : mark.w === '700' ? '1.45em' : '' } : {} }, ltr(r.label)),
+      h('div', { class: 'pl-ybody' }, mini, h('div', { class: 'pl-yitems', style: v === 'rows' ? { gridTemplateColumns: `repeat(${cols}, minmax(0, auto))`, gridTemplateRows: `repeat(${deep}, max-content)` } : {} }, ...rows.map((r) => h('div', { class: 'pl-item pl-date' + (r.hol ? ' hol' : '') + (r.same ? ' same' : '') }, h('span', { class: 'pl-dnum', style: mark ? { color: mark.c, fontSize: mark.w === '800' ? '1.6em' : mark.w === '700' ? '1.45em' : '' } : {} }, ltr(r.label)),
         r.open && !readonly ? h('button', { class: 'pl-text', onclick: r.open }, raw(r.t)) : h('span', { class: 'pl-text' }, raw(r.t)))))));
   };
 
@@ -228,6 +255,8 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
   // ---- the parts a page can be built from. Each sits in a block on the dot grid. ----
   const today = new Date(), todayIso = iso(today);
   const cellEdit = async (day) => { if (readonly) return; const v = await ask(tr('{d} ב{m}', { d: day, m: MONTHS[d.m] }), { value: d.cells[day] || '', placeholder: 'מה קורה ביום הזה?', ok: 'שמירה' }); if (v === null) return; if (v) d.cells[day] = v; else delete d.cells[day]; changed(); };
+  // the colour of a month's numbers: all of them, or only the days that have something in them. Today keeps its own look
+  const numTint = () => { const k = d.mark || {}; return (day) => (!k.c || (today.getFullYear() === d.y && today.getMonth() === d.m && today.getDate() === day) || (k.only && !d.cells[day] && !eventsOn(isoOf(d.y, d.m, day), evs).length) ? '' : k.c); };
   const listOf = (b) => { if (b.list && b.list.startsWith('x:')) { d.extra = d.extra || {}; return (d.extra[b.list] = d.extra[b.list] || []); } const k = b.list || 'items'; return (d[k] = d[k] || []); };
   const dateNum = () => (page.kind === 'day' ? fromIso(d.date).getDate() : null);
   const parts = {
@@ -281,10 +310,10 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
     day(b) { // one day of the week
       const a = fromIso(d.start), day = addDays(a, b.i), isToday = b.i < 5 ? iso(day) === todayIso : (iso(day) === todayIso || iso(addDays(day, 1)) === todayIso);
       const both = b.i < 5 ? [day] : [day, addDays(day, 1)];
-      return box(b.i < 5 ? DAYS[b.i] : 'שישי ושבת', day.getDate(), d.days[b.i], isToday ? 'today' : '', tagsOf(...both), occRows(...both));
+      return box(b.i < 5 ? DAYS[b.i] : 'שישי ושבת', day.getDate(), d.days[b.i], isToday ? 'today' : '', tagsOf(...both), [...planRows(...both), ...occRows(...both)]);
     },
     // on a day page the day's repeating events head its main list, unless the page shows them by the hour
-    box: (b) => box(b.title || '', b.num ? dateNum() : null, listOf(b), b.open ? 'tall' : '', [], page.kind === 'day' && b.num && !blocks.some((k) => k.t === 'hours') ? occRows(fromIso(d.date)) : []),
+    box: (b) => box(b.title || '', b.num ? dateNum() : null, listOf(b), b.open ? 'tall' : '', [], page.kind === 'day' && b.num ? [...planRows(fromIso(d.date)), ...(blocks.some((k) => k.t === 'hours') ? [] : occRows(fromIso(d.date)))] : []),
     habits() {
       d.habits = d.habits || [{ name: 'מים', on: [0, 0, 0, 0, 0, 0, 0] }];
       return h('div', { class: 'pl-habits' },
@@ -303,21 +332,21 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       } }, h('b', {}, String(hr).padStart(2, '0')), ...occOf(fromIso(d.date)).filter((o) => parseInt(o.time, 10) === hr).map((o) => h('em', { class: 'pl-otext' }, `${o.time} ${o.t}`)), h('span', {}, d.hours[hr] || ''))));
     },
     month() {
-      const first = new Date(d.y, d.m, 1), n = new Date(d.y, d.m + 1, 0).getDate(), cells = [];
+      const first = new Date(d.y, d.m, 1), n = new Date(d.y, d.m + 1, 0).getDate(), cells = [], tint = numTint();
       for (let i = 0; i < first.getDay(); i++) cells.push(h('div', { class: 'pl-mcell off' }));
       for (let day = 1; day <= n; day++) cells.push(h('button', { class: 'pl-mcell' + (today.getFullYear() === d.y && today.getMonth() === d.m && today.getDate() === day ? ' today' : ''), onclick: () => cellEdit(day) },
-        h('span', { class: 'pl-mnum' }, String(day)), ...holidaysOn(d.y, d.m, day, hsets).slice(0, 1).map((nm) => h('span', { class: 'pl-hol' }, nm)), d.cells[day] ? h('span', { class: 'pl-mtext' }, d.cells[day]) : null,
+        h('span', { class: 'pl-mnum', style: { color: tint(day) } }, String(day)), ...holidaysOn(d.y, d.m, day, hsets).slice(0, 1).map((nm) => h('span', { class: 'pl-hol' }, nm)), d.cells[day] ? h('span', { class: 'pl-mtext' }, d.cells[day]) : null,
         ...eventsOn(isoOf(d.y, d.m, day), evs).filter((e) => e.rep).slice(0, 2).map((o) => h('span', { class: 'pl-rec' }, `${o.time ? o.time + ' ' : ''}${o.t}`)),
         ...eventsOn(isoOf(d.y, d.m, day), evs).filter((e) => !e.rep).slice(0, 2).map((e, k) => { const iso2 = isoOf(d.y, d.m, day); return h('i', { class: 'pl-ev' + (e.from === iso2 ? ' start' : '') + (e.to === iso2 ? ' end' : ''), style: { background: e.c, bottom: `${0.15 + k * 1.1}em` } }, e.from === iso2 || day === 1 || cells.length % 7 === 0 ? h('b', {}, e.t) : null); })));
       while (cells.length % 7) cells.push(h('div', { class: 'pl-mcell off' }));
       return h('div', { class: 'pl-mwrap' }, h('div', { class: 'pl-mhead' }, ...DAY_LETTERS.map((l) => h('span', {}, l))), h('div', { class: 'pl-month' }, ...cells));
     },
     mlist() { // the month as a running list of its days
-      const first = new Date(d.y, d.m, 1), n = new Date(d.y, d.m + 1, 0).getDate();
+      const first = new Date(d.y, d.m, 1), n = new Date(d.y, d.m + 1, 0).getDate(), tint = numTint();
       return h('div', { class: 'pl-mlist' }, ...Array.from({ length: n }, (_, i) => { const wd = (first.getDay() + i) % 7, isToday = today.getFullYear() === d.y && today.getMonth() === d.m && today.getDate() === i + 1;
-        return h('button', { class: 'pl-mrow' + (wd === 6 ? ' sat' : '') + (isToday ? ' today' : ''), onclick: () => cellEdit(i + 1) }, h('b', {}, String(i + 1)), h('i', {}, DAY_LETTERS[wd]), h('span', {}, d.cells[i + 1] || ''), ...tagsOf(new Date(d.y, d.m, i + 1)), ...occOf(new Date(d.y, d.m, i + 1)).map((o) => h('em', { class: 'pl-otext' }, `${o.time ? o.time + ' ' : ''}${o.t}`))); }));
+        return h('button', { class: 'pl-mrow' + (wd === 6 ? ' sat' : '') + (isToday ? ' today' : ''), onclick: () => cellEdit(i + 1) }, h('b', { style: { color: tint(i + 1) } }, String(i + 1)), h('i', {}, DAY_LETTERS[wd]), h('span', {}, d.cells[i + 1] || ''), ...tagsOf(new Date(d.y, d.m, i + 1)), ...occOf(new Date(d.y, d.m, i + 1)).map((o) => h('em', { class: 'pl-otext' }, `${o.time ? o.time + ' ' : ''}${o.t}`))); }));
     },
-    ymonth: (b) => { const el = monthBox(d.months[b.i]); el.classList.add(b.v || 'cal'); return el; },
+    ymonth: (b) => { const el = monthBox(d.months[b.i], b.v); el.classList.add(b.v || 'cal'); return el; },
     free: () => h('div', { class: 'pl-free' }, edit ? 'מקום פנוי ליצירה' : ''),
   };
   if (edit && !d.blocks) d.blocks = presetBlocks(page.kind, d); // from here on the page keeps its own arrangement
@@ -379,15 +408,16 @@ function usePaper(id) {
 }
 // The title strip itself. Cut-out lettering gives every letter its own scrap of paper.
 function tapeEl(text, st, tag) {
-  return h(tag, { class: 'pl-tape' }, ...(st.font === 'cut' ? [...text].map((ch, i) => (ch === ' ' ? h('span', { class: 'cutgap' }) : h('span', { class: 'cutl c' + (i % 4) }, ch))) : [text]));
+  return h('span', { class: 'pl-cut' }, h(tag, { class: 'pl-tape' }, ...(st.font === 'cut' ? [...text].map((ch, i) => (ch === ' ' ? h('span', { class: 'cutgap' }) : h('span', { class: 'cutl c' + (i % 4) }, ch))) : [text])));
 }
 // Puts a title's design on its banner: classes for shape, lettering and side, and the colours as variables.
 function dress(el, st) {
   const solid = MATERIAL_SHAPES.includes(st.shape); let lum = lumOf(st.c);
   el.classList.add('sh-' + st.shape, 'ft-' + st.font, 'al-' + st.a);
-  if (solid && st.paper) { lum = usePaper(st.paper); el.classList.add('pm-' + st.paper); }
+  if (solid && st.paper) { lum = usePaper(st.paper); el.classList.add('pm-' + st.paper); if (lum > 215) el.classList.add('pm-light'); }
   const ink = st.ink || (solid ? (lum > 150 || st.font === 'sticker' /* its letters have a white edge of their own */ ? '#1E1D1C' : '#FFFDF9') : st.shape === 'none' ? st.c : '#1E1D1C');
-  el.style.setProperty('--tc', st.c); el.style.setProperty('--tt', ink); el.style.setProperty('--ts', st.size); el.style.setProperty('--tr', st.tilt + 'deg');
+  // thin papers let through what is under them: that is white, not the plain colour chosen before (lace keeps its holes)
+  el.style.setProperty('--tc', solid && st.paper ? (st.paper === 'w-lace' ? 'transparent' : '#FFFDF9') : st.c); el.style.setProperty('--tt', ink); el.style.setProperty('--ts', st.size); el.style.setProperty('--tr', st.tilt + 'deg');
   return el;
 }
 
@@ -454,7 +484,7 @@ export function avoidGlued(root, frame, mask) {
   if (!mask || !items.length) return;
   const f = frame.getBoundingClientRect(), k = mask.w / f.width, rtl = isRtl();
   for (const el of items) {
-    const box = el.parentElement.getBoundingClientRect(), x0 = Math.max(0, Math.floor((box.left - f.left) * k)), x1 = Math.min(mask.w, Math.ceil((box.right - f.left) * k));
+    const box = (el.closest('.pl-ybox.rows') ? el : el.parentElement).getBoundingClientRect(), x0 = Math.max(0, Math.floor((box.left - f.left) * k)), x1 = Math.min(mask.w, Math.ceil((box.right - f.left) * k));
     let down = 0;
     for (let turn = 0; turn < 14; turn++) {
       const r = el.getBoundingClientRect(), y0 = Math.max(0, Math.floor((r.top - f.top) * k)), y1 = Math.min(mask.h, Math.ceil((r.bottom - f.top) * k));

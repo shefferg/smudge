@@ -317,7 +317,11 @@ p { margin: 0; }
 .pl-ybox.rows .pl-boxhead { grid-column: 1; }
 .pl-ybox.rows .pl-mini { grid-column: 1; grid-row: 2; font-size: .74em; }
 .pl-ybox.rows .pl-mini b { display: none; }
-.pl-ybox.rows .pl-yitems { grid-column: 2; grid-row: 1 / 3; padding-inline-end: 34px; flex-direction: row; flex-wrap: wrap; column-gap: 1.2em; align-content: flex-start; }
+.pl-ybox.rows .pl-yitems { grid-column: 2; grid-row: 1 / 3; padding-inline-end: 34px; display: grid; grid-auto-flow: column; column-gap: 1em; align-content: start; }
+.pl-ybox.rows .pl-date.same .pl-dnum { visibility: hidden; }
+.pl-ybox.rows .pl-dnum { text-align: start; min-width: 1.05em; }
+.pl-ybox.rows .pl-yitems.tight { padding-top: .15em; }
+.pl-ybox.rows .pl-yitems.tight .pl-item { align-items: baseline; }
 .pl-ybox.rows .pl-add { position: absolute; inset-inline-end: 0; top: 0; }
 .grid .pl-date .pl-text { min-height: var(--cell); }
 .pl-free { height: 100%; display: flex; align-items: center; justify-content: center; font-family: var(--ui); font-size: 13px; color: var(--muted); }
@@ -352,6 +356,9 @@ p { margin: 0; }
 .sh-marker .pl-tape { background: linear-gradient(transparent 34%, color-mix(in srgb, var(--tc) 55%, transparent) 34% 90%, transparent 90%); color: var(--tt); clip-path: none; padding: 0 .35em; }
 .sh-under .pl-tape { background: none; color: var(--tt); clip-path: none; padding: 0 .1em; text-decoration: underline wavy var(--tc); text-decoration-thickness: .07em; text-underline-offset: .22em; }
 .sh-none .pl-tape { background: none; color: var(--tt); clip-path: none; padding: 0 .1em; }
+/* a light paper on the white page: a thin shadow shows where it ends */
+.pl-cut { display: inline-flex; min-width: 0; }
+.pm-light .pl-cut { filter: drop-shadow(0 .06em .09em rgba(30, 26, 20, .5)); }
 /* lettering */
 .pl-banner.ft-stamp .pl-tape { font-family: var(--display); font-weight: 700; letter-spacing: .09em; line-height: 1.1; font-size: calc(2.4em * var(--ts, 1)); }
 .pl-banner.ft-type .pl-tape { font-family: "Courier New", Courier, monospace; font-weight: 700; font-size: calc(1.6em * var(--ts, 1)); }
@@ -383,6 +390,7 @@ p { margin: 0; }
 /* holidays and events that run over several days */
 .pl-occ { gap: .4em; }
 .pl-otime { flex: none; font-family: var(--ui); font-size: max(10.5px, .82em); font-weight: 700; line-height: var(--cell, 1.8em); color: var(--black); direction: ltr; }
+.pl-ahead .pl-otime { color: var(--mag); font-size: max(8px, .6em); }
 .pl-otext { font-family: var(--ui); font-style: normal; font-size: max(10px, .78em); font-weight: 700; white-space: nowrap; }
 .pl-rec { display: block; font-family: var(--ui); font-size: max(8.5px, .62em); font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--black); margin-top: .1em; }
 .ev-row > i { display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 18px; }
@@ -431,6 +439,11 @@ p { margin: 0; }
 .ev-colors { display: flex; gap: 10px; }
 .ev-color { width: 44px; height: 30px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(30, 26, 20, .2); }
 .ev-color.on { outline: 2.5px solid var(--black); outline-offset: 2px; }
+.ev-color.any { display: inline-flex; align-items: center; justify-content: center; background: var(--paper); }
+.track-btn { flex-direction: column; gap: 2px; padding: 8px 14px; min-height: 58px; }
+.track-btn small { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; font-size: 13px; font-weight: 400; }
+.track-btn small span { display: inline-flex; align-items: center; gap: 5px; }
+.track-btn small i { width: 11px; height: 11px; border-radius: 50%; }
 .head-actions { display: inline-flex; align-items: center; gap: 2px; }
 /* arranging the page by hand */
 .planner.editing .pl-block { touch-action: none; cursor: grab; outline: 2px dashed rgba(216, 58, 110, .65); outline-offset: -1px; background: rgba(255, 253, 249, .55); }

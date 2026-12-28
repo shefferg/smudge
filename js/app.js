@@ -6,6 +6,7 @@ import { sync } from './sync.js';
 import { clouds, cloudOf, takeAnswer } from './clouds.js';
 import { makeBackup, readBackup, restoreBackup, twinOf, tidy } from './backup.js';
 import { h, raw, svg, sheet, closeSheet, toast, NOT_SAVED, confirmSheet, ask } from './ui.js';
+import { wheelSheet } from './wheel.js';
 import { store, uid, isCover } from './store.js';
 import { tr, setLang, getLang, isRtl, deviceLang, dayMonth, LANGS } from './i18n.js';
 import { guide, endGuide, resetGuide } from './guide.js';
@@ -47,6 +48,7 @@ async function createPage(kind, opts) {
     if (kind === 'art') page.title = tr('עמוד יצירה');
     else { page.data = newPlanner(kind, new Date(), o); const look = await store.meta('titlestyle'); if (look) page.data.ts = { ...look };
       if (kind === 'year') { const mk = await store.meta('yearmark'); if (mk) page.data.mark = { ...mk }; }
+      if (kind === 'month') { const mk = await store.meta('monthmark'); if (mk) page.data.mark = { ...mk }; }
       if (kind === 'week' && (await store.meta('weekhabits')) === 'off') page.data.noHabits = true; // the habit tracker stays the way it was last left // the title design chosen last
       const lay = LAYOUTS[kind] && (await store.meta('layout-' + kind)), mine = lay === 'mine' && (await store.meta('mylayout-' + kind)); if (mine) page.data.blocks = JSON.parse(JSON.stringify(mine)); else if (lay && lay !== 'mine') page.data.layout = lay; } // a new page takes the layout chosen last time
     if (kind === 'month') { // dates written ahead in a yearly plan arrive on the month's own page
@@ -100,7 +102,7 @@ async function daySheet() {
 function ytrackSheet() {
   const now = new Date(), years = [now.getFullYear(), now.getFullYear() + 1]; let year = now.getMonth() >= 10 ? years[1] : years[0];
   const READY = [
-    ['כן או חלקית', [{ name: 'כן', c: '#2B9690' }, { name: 'חלקית', c: '#F4B6C6' }]],
+    ['הרגל אחד', [{ name: 'כן', c: '#2B9690' }, { name: 'חלקית', c: '#F4B6C6' }]],
     ['איך היה היום', [{ name: 'מצוין', c: '#2B9690' }, { name: 'טוב', c: '#35B8B0' }, { name: 'רגיל', c: '#E9B04A' }, { name: 'ככה ככה', c: '#9C8CC8' }]],
     ['זמן ליצירה', [{ name: 'ציור', c: '#D83A6E' }, { name: 'קולאז׳', c: '#E9B04A' }, { name: 'כתיבה', c: '#26356B' }, { name: 'קריאה', c: '#35B8B0' }]],
   ];
@@ -111,7 +113,10 @@ function ytrackSheet() {
   sheet('מעקב שנתי', h('form', { class: 'helpers', onsubmit: (e) => { e.preventDefault(); const t = input.value.trim(); if (t) go(t); else input.focus(); } },
     h('p', { class: 'muted' }, 'עמוד אחד לכל השנה: עמודה לכל חודש, ריבוע לכל יום. בוחרים צבע מהמקרא ונוגעים בריבוע. את הצבעים ואת השמות שלהם אפשר לשנות בעמוד עצמו.'),
     h('b', {}, 'איזו שנה?'), chips, h('b', {}, 'אחרי מה עוקבים?'),
-    ...READY.map(([title, legend]) => h('button', { class: 'btn', type: 'button', onclick: () => go(title, legend) }, title)),
+    ...READY.map(([title, legend], i) => h('button', { class: 'btn track-btn', type: 'button', onclick: async () => {
+      if (i) return go(title, legend);
+      const name = await ask('איזה הרגל?', { placeholder: 'למשל: קריאה לפני השינה', ok: 'לפתוח את המעקב' }); if (name) go(name, legend); // the page is named after the habit itself
+    } }, h('b', {}, title), h('small', {}, ...legend.map((l) => h('span', {}, h('i', { style: { background: l.c } }), l.name))))),
     input, h('button', { class: 'btn primary', type: 'submit' }, 'לפתוח את המעקב')));
 }
 // A month of habit tracking, on a page of its own.
@@ -370,7 +375,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
 const supportLink = () => h('a', { class: 'btn', href: 'https://shefferg.github.io/smudge/support.html' + (document.documentElement.lang === 'he' ? '' : '#en'), target: '_blank', rel: 'noopener' }, 'עזרה ותמיכה');
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 47, mb: 12 };
+const APK = { file: 'download/Smudge.apk', version: 48, mb: 12 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
@@ -441,9 +446,21 @@ async function pageView(id) {
           h('div', { class: 'chips' }, ...[['', 'עובי רגיל'], ['700', 'מודגש'], ['800', 'עבה']].map(([w, nm]) => h('button', { class: 'chip' + ((mk.w || '') === w ? ' on' : ''), 'aria-pressed': String((mk.w || '') === w), onclick: () => setM({ w }) }, nm)))); };
       paintM();
     }
+    const nums = page.kind !== 'month' ? null : h('div', { class: 'helpers' });
+    if (nums) {
+      const COLS = ['#D83A6E', '#2B9690', '#26356B', '#E9B04A', '#9C8CC8', '#E8532E'];
+      const setN = async (patch) => { d.mark = { ...(d.mark || {}), ...patch }; store.setMeta('monthmark', d.mark); paintN(); await draw(); persist(); };
+      const paintN = () => { const k = d.mark || {};
+        nums.replaceChildren(h('b', {}, 'צבע המספרים בחודש'),
+          h('div', { class: 'ev-colors wrap' }, h('button', { class: 'ev-color plain' + (!k.c ? ' on' : ''), 'aria-pressed': String(!k.c), onclick: () => setN({ c: '' }) }, 'שחור'),
+            ...COLS.map((c) => h('button', { class: 'ev-color' + (k.c === c ? ' on' : ''), style: { background: c }, 'aria-label': 'צבע', 'aria-pressed': String(k.c === c), onclick: () => setN({ c }) })),
+            h('button', { class: 'ev-color any' + (k.c && !COLS.includes(k.c) ? ' on' : ''), 'aria-label': 'גלגל הצבעים', title: 'גלגל הצבעים', onclick: () => wheelSheet(k.c || COLS[0], async (c) => { await setN({ c }); layoutSheet(); }, layoutSheet) }, h('i', { class: 'mix-wheel' }))),
+          k.c ? h('div', { class: 'chips' }, ...[[false, 'כל המספרים'], [true, 'רק ימים שיש בהם משהו']].map(([only, nm]) => h('button', { class: 'chip' + (!!k.only === only ? ' on' : ''), 'aria-pressed': String(!!k.only === only), onclick: () => setN({ only }) }, nm))) : ''); };
+      paintN();
+    }
     sheet('איך העמוד בנוי', h('div', { class: 'helpers' },
       h('p', { class: 'muted' }, d.blocks ? 'העמוד הזה סודר ביד. בחירה באחת הפריסות המוכנות תחליף את הסידור. מה שכתוב נשאר.' : 'בוחרים פריסה מוכנה, או מסדרים לבד. מה שכתוב בעמוד נשאר.'),
-      opts, habits, marks,
+      opts, habits, marks, nums,
       h('button', { class: 'btn primary', onclick: () => { closeSheet(); arrange(true); } }, 'לסדר את העמוד בעצמי')));
   }
   // Arranging by hand: every part of the page can be moved and stretched from dot to dot, removed, or joined by new parts.
