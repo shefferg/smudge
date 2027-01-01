@@ -290,15 +290,19 @@ async function home() {
     el.room = face.room; return el;
   }
   let cur = null, seq = 0; // the leaf on show, and a counter so that a newer turn always wins over one still loading
+  // depth exists only while a page is in the air (see .book.turning)
+  const lift = () => book.classList.add('turning');
+  const settle = () => { if (!slot.querySelector('.turn-in, .turn-out') && !(cur && cur.style.transform)) { book.classList.remove('turning'); if (cur) cur.style.transition = ''; } };
   async function show(dir) {
     const my = ++seq; sessionStorage.setItem(posKey(), pos);
     const el = await leafFor(pos); if (my !== seq) return;
     for (const k of [...slot.children]) if (k !== cur) k.remove(); // whatever was still turning is done
     const old = cur; cur = el; if (old && dir) haptic();
     if (old) { old.classList.remove('turn-in'); old.style.transition = ''; }
-    if (old && dir > 0) { slot.prepend(el); old.classList.add('turn-out'); old.addEventListener('animationend', () => old.remove(), { once: true }); }
-    else if (old && dir < 0) { old.style.transform = ''; el.classList.add('turn-in'); slot.append(el); el.addEventListener('animationend', () => { old.remove(); el.classList.remove('turn-in'); }, { once: true }); }
-    else slot.replaceChildren(el);
+    if (old && dir) lift();
+    if (old && dir > 0) { slot.prepend(el); old.classList.add('turn-out'); old.addEventListener('animationend', () => { old.remove(); settle(); }, { once: true }); }
+    else if (old && dir < 0) { old.style.transform = ''; el.classList.add('turn-in'); slot.append(el); el.addEventListener('animationend', () => { old.remove(); el.classList.remove('turn-in'); settle(); }, { once: true }); }
+    else { slot.replaceChildren(el); settle(); }
     if (el.room) el.room(); else { fitNext(el); document.fonts.ready.then(() => fitNext(el)); }
     const page = pos >= 1 && pos <= n ? pages[pos - 1] : null;
     label.textContent = pos === 0 ? tr('הכריכה') : page ? tr('עמוד {a} מתוך {n} · {t}', { a: pos, n, t: titleOf(page) }) : tr(n ? 'עמוד חדש, בסוף המחברת' : 'מחברת חדשה');
@@ -352,7 +356,7 @@ async function home() {
     if (sx == null) return; dx = e.clientX - sx; dy = e.clientY - sy; const leaf = lifted();
     if (Math.abs(dx) > 10) swiped = true;
     if (!leaf || pos === n + 1 || dx * fwd < 6 || Math.abs(dy) > Math.abs(dx) * 1.5) return;
-    leaf.style.transition = ''; leaf.style.transform = `rotateY(${fwd * Math.min(112, ((dx * fwd) / slot.clientWidth) * 150)}deg)`;
+    lift(); leaf.style.transition = ''; leaf.style.transform = `rotateY(${fwd * Math.min(112, ((dx * fwd) / slot.clientWidth) * 150)}deg)`;
   });
   const drop = (e) => {
     if (sx == null) return; sx = null; const leaf = lifted();
@@ -360,7 +364,7 @@ async function home() {
     const far = Math.abs(dx) > Math.max(26, slot.clientWidth * 0.1), flick = Math.abs(dx) > 14 && e.timeStamp - t0 < 260;
     const d = (far || flick) && Math.abs(dx) > Math.abs(dy) ? (dx * fwd > 0 ? 1 : -1) : 0, np = clamp(pos + d, 0, n + 1);
     if (d && np !== pos) { swiped = true; go(d); }
-    else if (leaf && leaf.style.transform) { leaf.style.transition = 'transform .18s ease-out'; leaf.style.transform = ''; }
+    else if (leaf && leaf.style.transform) { leaf.style.transition = 'transform .18s ease-out'; leaf.style.transform = ''; setTimeout(settle, 240); }
     setTimeout(() => { swiped = false; }, 350);
   };
   slot.addEventListener('pointerup', drop); slot.addEventListener('pointercancel', drop);
@@ -381,7 +385,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
 const supportLink = () => h('a', { class: 'btn', href: 'https://shefferg.github.io/smudge/support.html' + (document.documentElement.lang === 'he' ? '' : '#en'), target: '_blank', rel: 'noopener' }, 'עזרה ותמיכה');
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 49, mb: 12 };
+const APK = { file: 'download/Smudge.apk', version: 50, mb: 12 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
