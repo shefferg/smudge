@@ -828,3 +828,10 @@ img { -webkit-user-drag: none; }
 .wl-by { margin-top: 44px; color: var(--muted); font-size: 14px !important; }
 .wl-foot { flex: none; padding: 12px 24px calc(env(safe-area-inset-bottom) + 14px); background: #FBF6EC; box-shadow: 0 -1px 0 rgba(30, 26, 20, .12); display: flex; justify-content: center; } .wl-foot .btn { width: min(100%, 420px); min-height: 52px; font-size: 18px; }
 @media (min-width: 700px) { .wl-part { display: grid; grid-template-columns: 300px 1fr; gap: 40px; align-items: center; } .wl-part:nth-of-type(even) .wl-art { order: 2; } .wl-part:nth-of-type(even) { grid-template-columns: 1fr 300px; } .wl-art { display: flex; justify-content: center; } .wl-part h2 { margin-top: 0; font-size: 44px; } .wl-page { width: 250px; } }
+/* the choices on a new page shrink together when the phone's text is large (see fitNext) */
+.leaf.blank .next-grid { gap: calc(10px * var(--k, 1)); margin-top: calc(14px * var(--k, 1)); }
+.leaf.blank .next-btn { min-height: calc(74px * var(--k, 1)); gap: calc(4px * var(--k, 1)); padding: calc(7px * var(--k, 1)) 0; }
+.leaf.blank .next-btn b { font-size: calc(15px * var(--k, 1)); }
+.leaf.blank .next-btn small { font-size: calc(11.5px * var(--k, 1)); }
+.leaf.blank.bare .next-btn small { display: none; }
+.fab { white-space: nowrap; }

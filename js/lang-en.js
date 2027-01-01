@@ -428,7 +428,7 @@ export const EN = {
   "עיצוב הכותרת": "Title design",
   "בוחרים צבע, ואז נוגעים בריבועים": "Pick a color, then tap the squares",
   "מה הצבע הזה מסמן?": "What does this color mark?",
-  "ריק מוחק את הצבע": "Leave empty to delete the color",
+  "למחוק את הצבע": "Delete this color",
   "צבע חדש: מה הוא מסמן?": "New color: what does it mark?",
   "למשל: כאב ראש": "e.g. headache",
   "+ צבע": "+ Color",

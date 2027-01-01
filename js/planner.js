@@ -66,6 +66,10 @@ export function plannerTitle(page) {
   return d.title;
 }
 
+// The colours of a yearly tracker, far enough apart to tell one small square from another.
+const TRACK_COLORS = ['#D83A6E', '#F3CB3C', '#2B9690', '#26356B', '#F4B6C6', '#E8532E', '#9C8CC8', '#7A5A42', '#A9B86A'];
+const apart = (a, b) => { const [p, q] = [a, b].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))), r = (p[0] + q[0]) / 2; return Math.sqrt((2 + r / 256) * (p[0] - q[0]) ** 2 + 4 * (p[1] - q[1]) ** 2 + (2 + (255 - r) / 256) * (p[2] - q[2]) ** 2); };
+const farColor = (used) => TRACK_COLORS.map((c) => [c, Math.min(999, ...used.map((u) => apart(c, u)))]).sort((a, b) => b[1] - a[1])[0][0]; // the one least like those in use
 // Everything written in the journal's yearly plans: date -> [{ y, m, d, t, pages }]. Something written in two plans comes once.
 async function yearDates() {
   const map = new Map();
@@ -102,6 +106,18 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       h('p', { class: 'muted' }, 'השורה הזאת כתובה בתכנון השנתי. שינוי כאן משנה גם שם.'), input,
       h('button', { class: 'btn primary', type: 'submit' }, 'שמירה'),
       h('button', { class: 'btn danger', type: 'button', onclick: () => keep('') }, 'למחוק מהתכנון השנתי')));
+  }
+  // One line of a tracker's legend: its name and its colour
+  function keySheet(lg, i, name, c) {
+    const input = h('input', { class: 'field', enterkeyhint: 'done', 'aria-label': 'מה הצבע הזה מסמן?' }); input.value = name;
+    const all = TRACK_COLORS.includes(c) ? TRACK_COLORS : [c, ...TRACK_COLORS];
+    const dots = h('div', { class: 'ev-colors wrap' }), paint = () => dots.replaceChildren(
+      ...all.map((k) => h('button', { type: 'button', class: 'ev-color' + (k === c ? ' on' : ''), style: { background: k }, 'aria-label': 'צבע', 'aria-pressed': String(k === c), onclick: () => { c = k; paint(); } })),
+      h('button', { type: 'button', class: 'ev-color any', 'aria-label': 'גלגל הצבעים', title: 'גלגל הצבעים', onclick: () => { const was = input.value; wheelSheet(c, (k) => keySheet(lg, i, was, k), () => keySheet(lg, i, was, c)); } }, h('i', { class: 'mix-wheel' })));
+    paint();
+    sheet('מה הצבע הזה מסמן?', h('form', { class: 'ask', onsubmit: (e) => { e.preventDefault(); if (c !== lg.c) lg.own = true; lg.name = input.value.trim() || lg.name; lg.c = c; closeSheet(); changed(); } },
+      input, dots, h('button', { class: 'btn primary', type: 'submit' }, 'שמירה'),
+      d.legend.length > 1 ? h('button', { class: 'btn danger', type: 'button', onclick: () => { closeSheet(); d.legend.splice(i, 1); for (const k of Object.keys(d.cells)) { if (d.cells[k] === i) delete d.cells[k]; else if (d.cells[k] > i) d.cells[k]--; } d.pen = 0; changed(); } }, 'למחוק את הצבע') : null));
   }
   const glyphOf = (it) => { if (it.k === 'p') return ''; const k = key.find((x) => x.id === it.k) || key[0]; return k.task ? ['•', '✓', '←'][it.s || 0] : k.g; };
   const redraw = () => renderPlanner(root, page, { readonly: edit ? false : readonly, onchange, onrender, edit });
@@ -273,7 +289,8 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       return dress(h('div', { class: 'pl-banner' }, tape, pen, sub ? h('span', { class: 'pl-sub' }, sub) : null, tags.length ? h('span', { class: 'pl-tags' }, ...tags) : null), titleStyle(d));
     },
     ygrid() { // one thing followed through a whole year: a column a month, a square a day, coloured from the legend
-      const TRACK_COLORS = ['#D83A6E', '#F4B6C6', '#2B9690', '#35B8B0', '#26356B', '#9C8CC8', '#E9B04A', '#8C8F6A', '#9C958B'];
+      // older pages could be given two turquoises that look the same: the second becomes a colour of its own
+      const twin = d.legend.find((l) => l.c === '#35B8B0' && !l.own); if (twin && d.legend.some((l) => l.c === '#2B9690')) twin.c = farColor(d.legend.filter((l) => l !== twin).map((l) => l.c));
       const pen = Math.min(d.pen || 0, d.legend.length - 1), isYear = today.getFullYear() === d.y;
       const cells = [h('span', { class: 'yg-corner' }), ...MONTHS.map((nm) => h('b', { class: 'yg-m', title: nm }, nm[0]))];
       for (let day = 1; day <= 31; day++) {
@@ -289,10 +306,9 @@ export async function renderPlanner(root, page, { readonly = false, onchange = (
       const legend = h('div', { class: 'yg-legend' }, readonly ? null : h('small', {}, 'בוחרים צבע, ואז נוגעים בריבועים'),
         ...d.legend.map((lg, i) => { const row = h('div', { class: 'yg-key' + (i === pen && !readonly ? ' on' : '') },
           h(readonly ? 'span' : 'button', { class: 'yg-dot', 'aria-label': readonly ? null : tr('לצבוע ב: {n}', { n: tr(lg.name) }), 'aria-pressed': readonly ? null : String(i === pen), onclick: readonly ? null : () => { d.pen = i; changed(); } }),
-          h(readonly ? 'span' : 'button', { class: 'yg-name', onclick: readonly ? null : async () => { const v = await ask('מה הצבע הזה מסמן?', { value: lg.name, placeholder: 'ריק מוחק את הצבע', ok: 'שמירה' }); if (v === null) return;
-            if (v) lg.name = v; else if (d.legend.length > 1) { d.legend.splice(i, 1); for (const k of Object.keys(d.cells)) { if (d.cells[k] === i) delete d.cells[k]; else if (d.cells[k] > i) d.cells[k]--; } d.pen = 0; } changed(); } }, lg.name));
+          h(readonly ? 'span' : 'button', { class: 'yg-name', onclick: readonly ? null : () => keySheet(lg, i, lg.name, lg.c) }, lg.name));
           row.style.setProperty('--c', lg.c); return row; }),
-        readonly || d.legend.length >= 7 ? null : h('button', { class: 'yg-add', onclick: async () => { const v = await ask('צבע חדש: מה הוא מסמן?', { placeholder: 'למשל: יום בטבע', ok: 'הוספה' }); if (!v) return; const used = d.legend.map((l) => l.c); d.legend.push({ name: v, c: TRACK_COLORS.find((c) => !used.includes(c)) || TRACK_COLORS[0] }); d.pen = d.legend.length - 1; changed(); } }, '+ צבע'));
+        readonly || d.legend.length >= 7 ? null : h('button', { class: 'yg-add', onclick: async () => { const v = await ask('צבע חדש: מה הוא מסמן?', { placeholder: 'למשל: יום בטבע', ok: 'הוספה' }); if (!v) return; d.legend.push({ name: v, c: farColor(d.legend.map((l) => l.c)) }); d.pen = d.legend.length - 1; changed(); } }, '+ צבע'));
       return h('div', { class: 'pl-ygrid' }, h('div', { class: 'yg' }, ...cells), legend);
     },
     htrack() { // a month of habits: the days run down two columns, one square a day for each habit

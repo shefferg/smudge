@@ -476,7 +476,7 @@ export const FR = {
   "עיצוב הכותרת": "Design du titre",
   "בוחרים צבע, ואז נוגעים בריבועים": "Choisis une couleur, puis touche les cases",
   "מה הצבע הזה מסמן?": "Que marque cette couleur ?",
-  "ריק מוחק את הצבע": "Laisse vide pour supprimer la couleur",
+  "למחוק את הצבע": "Supprimer cette couleur",
   "צבע חדש: מה הוא מסמן?": "Nouvelle couleur : que marque-t-elle ?",
   "למשל: כאב ראש": "p. ex. mal de tête",
   "+ צבע": "+ Couleur",

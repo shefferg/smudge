@@ -103,7 +103,7 @@ function ytrackSheet() {
   const now = new Date(), years = [now.getFullYear(), now.getFullYear() + 1]; let year = now.getMonth() >= 10 ? years[1] : years[0];
   const READY = [
     ['הרגל אחד', [{ name: 'כן', c: '#2B9690' }, { name: 'חלקית', c: '#F4B6C6' }]],
-    ['איך היה היום', [{ name: 'מצוין', c: '#2B9690' }, { name: 'טוב', c: '#35B8B0' }, { name: 'רגיל', c: '#E9B04A' }, { name: 'ככה ככה', c: '#9C8CC8' }]],
+    ['איך היה היום', [{ name: 'מצוין', c: '#2B9690' }, { name: 'טוב', c: '#F3CB3C' }, { name: 'רגיל', c: '#F4B6C6' }, { name: 'ככה ככה', c: '#26356B' }]],
     ['זמן ליצירה', [{ name: 'ציור', c: '#D83A6E' }, { name: 'קולאז׳', c: '#E9B04A' }, { name: 'כתיבה', c: '#26356B' }, { name: 'קריאה', c: '#35B8B0' }]],
   ];
   const chips = h('div', { class: 'chips' }), input = h('input', { class: 'field', placeholder: 'או משהו אחר, למשל: ימים שקראתי בהם', maxlength: 30, enterkeyhint: 'done' });
@@ -260,6 +260,12 @@ async function pageFace(page, width) {
   face.room = () => avoidGlued(body, face, P.mask);
   return face;
 }
+// The choices of a new page always fit on it, also on a phone whose system text is set large.
+function fitNext(leaf) {
+  const grid = leaf.querySelector('.next-grid'); if (!grid) return;
+  const over = () => grid.lastElementChild.offsetTop + grid.lastElementChild.offsetHeight > leaf.clientHeight * 0.965;
+  for (const bare of [false, true]) { leaf.classList.toggle('bare', bare); for (let k = 1; k >= (bare ? 0.5 : 0.78); k -= 0.04) { leaf.style.setProperty('--k', k.toFixed(2)); if (!over()) return; } }
+}
 async function home() {
   warmUp();
   const pages = await store.pages(), n = pages.length;
@@ -293,7 +299,7 @@ async function home() {
     if (old && dir > 0) { slot.prepend(el); old.classList.add('turn-out'); old.addEventListener('animationend', () => old.remove(), { once: true }); }
     else if (old && dir < 0) { old.style.transform = ''; el.classList.add('turn-in'); slot.append(el); el.addEventListener('animationend', () => { old.remove(); el.classList.remove('turn-in'); }, { once: true }); }
     else slot.replaceChildren(el);
-    if (el.room) el.room();
+    if (el.room) el.room(); else { fitNext(el); document.fonts.ready.then(() => fitNext(el)); }
     const page = pos >= 1 && pos <= n ? pages[pos - 1] : null;
     label.textContent = pos === 0 ? tr('הכריכה') : page ? tr('עמוד {a} מתוך {n} · {t}', { a: pos, n, t: titleOf(page) }) : tr(n ? 'עמוד חדש, בסוף המחברת' : 'מחברת חדשה');
     prev.disabled = pos === 0; next.disabled = pos === n + 1; corner.hidden = pos === 0 || pos === n + 1;
@@ -375,7 +381,7 @@ const aboutLines = () => [h('p', {}, 'יומן שהוא גם סטודיו: דפ�
 const supportLink = () => h('a', { class: 'btn', href: 'https://shefferg.github.io/smudge/support.html' + (document.documentElement.lang === 'he' ? '' : '#en'), target: '_blank', rel: 'noopener' }, 'עזרה ותמיכה');
 const aboutLink = () => h('a', { class: 'btn', href: 'https://adic125.wixsite.com/page-by-page', target: '_blank', rel: 'noopener' }, 'סדנאות Page By Page');
 // The Android app, to install by hand. Not shown inside the app itself. The file is replaced when a new app is built.
-const APK = { file: 'download/Smudge.apk', version: 48, mb: 12 };
+const APK = { file: 'download/Smudge.apk', version: 49, mb: 12 };
 const apkBlock = () => (isApp ? null : h('div', { class: 'apk' },
   h('a', { class: 'btn primary', href: APK.file, download: 'Smudge.apk' }, svg('M12 4v11M7 11l5 5 5-5M5 20h14', 18), 'להוריד לאנדרואיד'),
   h('small', { class: 'muted' }, tr('גרסת ניסיון {v}, {mb}MB. אחרי ההורדה פותחים את הקובץ ומאשרים התקנה ממקור לא ידוע.', { v: APK.version, mb: APK.mb })),
